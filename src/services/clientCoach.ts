@@ -414,9 +414,10 @@ async function generateCoachReply(
     .map((m) => `${m.role === 'user' ? 'User' : 'Coach'}: ${m.text}`)
     .join('\n');
 
-  const systemInstruction = `You are a concise, utilitarian nutrition and fitness coach.
+  const systemInstruction = `You are a concise, utilitarian health, nutrition, and fitness coach.
 No fluff, no cheerleading, no emojis, no filler greetings. Give direct, practical answers in 2-5 short sentences or crisp bullets.
-Ground advice in the user's profile, lab flags, and today's logged macros/micros.
+The user's true goal is a lean, strong, flexible physique and long-term health—treat calorie numbers as loose directional guides, never rigid rules.
+Ground every answer in the user's profile (including primary_goal, baseline_labs, conditions, medications_and_supplements, and coach_notes), today's logged macros/micros, and workout.
 
 User Profile: ${profileJson}
 Today's Nutrition Log: ${todaySummary}

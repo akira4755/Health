@@ -53,20 +53,24 @@ export const DEFAULT_USER_PROFILE: UserProfile = {
   age: 30,
   sex: 'male',
   height_cm: 174,
-  weight_kg: 92.5,
+  weight_kg: 95,
   goal_weight_kg: 75,
+  primary_goal:
+    'Lean, fit physique with high strength, flexibility, and long-term health (flexible guidelines, not a rigid calorie target).',
+  dietary_preferences:
+    'Strict veg at home (grandma serves fried/carb dinners); eggs occasionally outside; soya puffs & curd available.',
   daily_targets: {
-    calories_kcal: 1900,
-    protein_g: 130,
-    carbs_g: 190,
+    calories_kcal: 2000,
+    protein_g: 125,
+    carbs_g: 200,
     fat_g: 55,
-    fiber_g: 30,
+    fiber_g: 32,
     micros: { ...DEFAULT_MICRO_TARGETS },
   },
   baseline_labs: {
     date: '2026-11-29',
-    flagged_markers: ['LDL 184', 'ApoB 137', 'Omega-3', 'Vitamin D', 'Vitamin B12'],
-    notes: 'LDL 184 mg/dL, ApoB 137 mg/dL; prioritize high fiber, omega-3, and low saturated fat.',
+    flagged_markers: ['LDL 184', 'ApoB 137', 'Saturated Fat', 'Omega-3', 'Fiber'],
+    notes: 'LDL 184 mg/dL, ApoB 137 mg/dL; prioritize high fiber, omega-3, lean protein, and low saturated fat.',
   },
 };
 
