@@ -234,3 +234,27 @@ export interface CoachChatMessage {
   driveSynced?: 'synced' | 'local' | 'error';
   error?: boolean;
 }
+
+// --- Daily Habits & Night Closing Checklist Types ---
+
+export type HabitCategory = 'daily' | 'night';
+
+export interface HabitItem {
+  id: string;
+  text: string;
+  category: HabitCategory;
+}
+
+export interface HabitState {
+  items: HabitItem[];
+  completions: Record<string, Record<string, boolean>>; // keyed by YYYY-MM-DD
+}
+
+export interface ReminderSettings {
+  enabled: boolean;
+  breakfastTime: string; // HH:mm (default 09:30)
+  lunchTime: string; // HH:mm (default 15:00)
+  nightTime: string; // HH:mm (default 22:00)
+  snoozeMinutes: number; // default 30
+  snoozedUntil?: string; // ISO timestamp
+}

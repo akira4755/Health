@@ -8,7 +8,9 @@ import {
   DriveSyncConfig,
   SyncStatus,
   CoachChatMessage,
-  CoachProcessResponse,
+  HabitCategory,
+  HabitState,
+  ReminderSettings,
 } from './types/gym.ts';
 import {
   MASTER_EXERCISES,
@@ -34,17 +36,26 @@ import {
 } from './services/driveSync.ts';
 import { TopNav, MainTab } from './components/TopNav.tsx';
 import { CoachView } from './components/CoachView.tsx';
+import { ChecklistView, DEFAULT_HABIT_ITEMS } from './components/ChecklistView.tsx';
 import { TodayView } from './components/TodayView.tsx';
 import { EquipmentView } from './components/EquipmentView.tsx';
 import { MusclesView } from './components/MusclesView.tsx';
 import { WeightView } from './components/WeightView.tsx';
 import { CalibrationModal } from './components/CalibrationModal.tsx';
 import { MenuSheet } from './components/MenuSheet.tsx';
-import { usePWAInstall } from './hooks/usePWAInstall.ts';
+import { processCoachTurnClient } from './services/clientCoach.ts';
+import {
+  loadReminderSettings,
+  syncDailyReminders,
+  snoozeNightChecklist,
+  attachNotificationListeners,
+} from './services/reminders.ts';
 
 const STORAGE_KEY = 'gym_tracker_state_v4';
 const PROFILE_STORAGE_KEY = 'gym_user_profile_v1';
 const NUTRITION_STORAGE_KEY = 'gym_daily_nutrition_v1';
+const COACH_MESSAGES_KEY = 'gym_coach_messages_v1';
+const HABITS_STORAGE_KEY = 'gym_habits_state_v1';
 
 const getInitialGymState = (): GymState => {
   const todayKey = getIsoDateKey();
@@ -61,14 +72,9 @@ const getInitialGymState = (): GymState => {
       [todayKey]: {},
     },
     bodyWeight: {
-      currentKg: 92.5,
+      currentKg: 95.0,
       goalKg: 75.0,
-      history: [
-        { date: '2026-10-15', weightKg: 95.0 },
-        { date: '2026-10-22', weightKg: 94.2 },
-        { date: '2026-10-29', weightKg: 93.4 },
-        { date: '2026-11-05', weightKg: 92.5 },
-      ],
+      history: [],
     },
     lastAIProgressions: [],
     lastAIRefreshers: [],
@@ -119,8 +125,6 @@ export default function App() {
     return getInitialGymState();
   });
 
-  const pwaInstall = usePWAInstall();
-
   const [profile, setProfile] = useState<UserProfile>(() => {
     try {
       const stored = localStorage.getItem(PROFILE_STORAGE_KEY);
@@ -153,10 +157,47 @@ export default function App() {
     state: isDriveConfigured(loadDriveConfig()) ? 'idle' : 'unconfigured',
   }));
 
-  // Session-only chat thread (never persists raw images)
-  const [coachMessages, setCoachMessages] = useState<CoachChatMessage[]>([]);
+  // Persisted text-only chat thread (never stores images)
+  const [coachMessages, setCoachMessages] = useState<CoachChatMessage[]>(() => {
+    try {
+      const stored = localStorage.getItem(COACH_MESSAGES_KEY);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) return parsed.slice(-40);
+      }
+    } catch {
+      // ignore
+    }
+    return [];
+  });
   const [isCoachProcessing, setIsCoachProcessing] = useState(false);
   const [coachProcessingLabel, setCoachProcessingLabel] = useState('');
+
+  // Editable Daily Habits & Night Closing Checklist
+  const [habitState, setHabitState] = useState<HabitState>(() => {
+    try {
+      const stored = localStorage.getItem(HABITS_STORAGE_KEY);
+      if (stored) {
+        const parsed = JSON.parse(stored) as HabitState;
+        if (parsed && Array.isArray(parsed.items)) {
+          return {
+            items: parsed.items,
+            completions: parsed.completions || {},
+          };
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return {
+      items: DEFAULT_HABIT_ITEMS,
+      completions: {},
+    };
+  });
+
+  const [reminderSettings, setReminderSettings] = useState<ReminderSettings>(() =>
+    loadReminderSettings()
+  );
 
   // Default landing page is Coach
   const [activeTab, setActiveTab] = useState<MainTab>('coach');
@@ -197,6 +238,37 @@ export default function App() {
       // ignore
     }
   }, [todayNutrition]);
+
+  // Sync text-only coach messages to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(COACH_MESSAGES_KEY, JSON.stringify(coachMessages.slice(-40)));
+    } catch {
+      // ignore
+    }
+  }, [coachMessages]);
+
+  // Sync habits state to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(HABITS_STORAGE_KEY, JSON.stringify(habitState));
+    } catch {
+      // ignore
+    }
+  }, [habitState]);
+
+  // Initialize native Android daily reminders & notification tap/snooze listeners
+  useEffect(() => {
+    void syncDailyReminders(reminderSettings);
+    const detach = attachNotificationListeners(
+      (targetTab) => setActiveTab(targetTab),
+      (snoozedIso) => {
+        setReminderSettings((prev) => ({ ...prev, snoozedUntil: snoozedIso }));
+        showToast('Night checklist snoozed 30 min.');
+      }
+    );
+    return detach;
+  }, [showToast]);
 
   const todayKey = gymState.lastDateKey;
   const todayLogs = gymState.dailyLogs[todayKey] || {};
@@ -326,14 +398,12 @@ export default function App() {
       hadPhoto,
     };
 
-    setCoachMessages((prev) => [...prev.slice(-24), userMsg]);
+    setCoachMessages((prev) => [...prev.slice(-39), userMsg]);
     setIsCoachProcessing(true);
-    setCoachProcessingLabel(
-      hadPhoto ? 'Stage 1: Identifying items & portions...' : 'Analyzing...'
-    );
+    setCoachProcessingLabel(hadPhoto ? 'Analyzing photo...' : 'Calculating nutrition...');
 
     const stageTimer = window.setTimeout(() => {
-      setCoachProcessingLabel('Stage 2: Looking up IFCT / USDA nutrition...');
+      setCoachProcessingLabel('Computing macros & micros...');
     }, 2400);
 
     // Build compact today workout summary for Coach Q&A context
@@ -355,30 +425,20 @@ export default function App() {
       }))
       .filter((m) => m.text);
 
-    // Prepare request body and immediately release imageBase64 reference
-    const requestBody = JSON.stringify({
-      text: input.text,
-      imageBase64: input.imageBase64,
-      imageMimeType: input.imageMimeType,
-      date: todayKey,
-      profile,
-      todayLog: todayNutrition,
-      todayWorkoutSummary,
-      recentMessages,
-    });
+    const imagePayload = input.imageBase64;
     input.imageBase64 = undefined;
 
     try {
-      const res = await fetch('/api/coach/process', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: requestBody,
+      const data = await processCoachTurnClient({
+        text: input.text,
+        imageBase64: imagePayload,
+        imageMimeType: input.imageMimeType,
+        date: todayKey,
+        profile,
+        todayLog: todayNutrition,
+        todayWorkoutSummary,
+        recentMessages,
       });
-
-      const data = (await res.json()) as CoachProcessResponse & { error?: string };
-      if (!res.ok) {
-        throw new Error(data.error || `Coach API error (${res.status})`);
-      }
 
       // Stage 3: Auto-log meal / note & sync to Drive (zero confirmation popup, zero image storage)
       if (data.intent === 'meal_log' && data.meal) {
@@ -513,6 +573,105 @@ export default function App() {
       setIsCoachProcessing(false);
       setCoachProcessingLabel('');
     }
+  };
+
+  // --- Meal Delete, Habits & Reminder Handlers ---
+
+  const handleDeleteMeal = (mealId: string) => {
+    setTodayNutrition((prev) => {
+      const nextMeals = prev.meals.filter((m) => m.id !== mealId);
+      return {
+        ...prev,
+        meals: nextMeals,
+        totals: computeDailyTotals(nextMeals),
+      };
+    });
+    showToast('Meal removed.');
+  };
+
+  const handleToggleHabit = (id: string) => {
+    setHabitState((prev) => {
+      const todayMap = prev.completions[todayKey] || {};
+      const nextState: HabitState = {
+        ...prev,
+        completions: {
+          ...prev.completions,
+          [todayKey]: {
+            ...todayMap,
+            [id]: !todayMap[id],
+          },
+        },
+      };
+      scheduleDriveWorkoutSave('habits_log.json', nextState);
+      return nextState;
+    });
+  };
+
+  const handleAddHabit = (text: string, category: HabitCategory) => {
+    setHabitState((prev) => {
+      const nextState: HabitState = {
+        ...prev,
+        items: [...prev.items, { id: `h_${Date.now()}`, text, category }],
+      };
+      scheduleDriveWorkoutSave('habits_log.json', nextState);
+      return nextState;
+    });
+  };
+
+  const handleUpdateHabit = (id: string, text: string, category: HabitCategory) => {
+    setHabitState((prev) => {
+      const nextState: HabitState = {
+        ...prev,
+        items: prev.items.map((item) => (item.id === id ? { ...item, text, category } : item)),
+      };
+      scheduleDriveWorkoutSave('habits_log.json', nextState);
+      return nextState;
+    });
+  };
+
+  const handleDeleteHabit = (id: string) => {
+    setHabitState((prev) => {
+      const nextState: HabitState = {
+        ...prev,
+        items: prev.items.filter((item) => item.id !== id),
+      };
+      scheduleDriveWorkoutSave('habits_log.json', nextState);
+      return nextState;
+    });
+  };
+
+  const handleMoveHabit = (id: string, direction: 'up' | 'down') => {
+    setHabitState((prev) => {
+      const target = prev.items.find((i) => i.id === id);
+      if (!target) return prev;
+      const sameCategoryIndices = prev.items
+        .map((item, idx) => (item.category === target.category ? idx : -1))
+        .filter((idx) => idx !== -1);
+      const pos = sameCategoryIndices.indexOf(prev.items.findIndex((i) => i.id === id));
+      const swapPos = direction === 'up' ? pos - 1 : pos + 1;
+      if (swapPos < 0 || swapPos >= sameCategoryIndices.length) return prev;
+
+      const idxA = sameCategoryIndices[pos];
+      const idxB = sameCategoryIndices[swapPos];
+      const nextItems = [...prev.items];
+      [nextItems[idxA], nextItems[idxB]] = [nextItems[idxB], nextItems[idxA]];
+
+      const nextState: HabitState = { ...prev, items: nextItems };
+      scheduleDriveWorkoutSave('habits_log.json', nextState);
+      return nextState;
+    });
+  };
+
+  const handleSaveReminderSettings = async (next: ReminderSettings) => {
+    setReminderSettings(next);
+    await syncDailyReminders(next);
+  };
+
+  const handleSnoozeNight = async () => {
+    const mins = reminderSettings.snoozeMinutes || 30;
+    const iso = await snoozeNightChecklist(mins);
+    setReminderSettings((prev) => ({ ...prev, snoozedUntil: iso }));
+    showToast(`Snoozed for ${mins} minutes.`);
   };
 
   // --- Existing Workout & Weight Handlers (with Drive Sync hooks) ---
@@ -773,6 +932,22 @@ export default function App() {
             isProcessing={isCoachProcessing}
             processingLabel={coachProcessingLabel}
             onSubmitTurn={handleCoachSubmitTurn}
+            onDeleteMeal={handleDeleteMeal}
+          />
+        )}
+
+        {activeTab === 'habits' && (
+          <ChecklistView
+            items={habitState.items}
+            todayCompletions={habitState.completions[todayKey] || {}}
+            reminderSettings={reminderSettings}
+            onToggleItem={handleToggleHabit}
+            onAddItem={handleAddHabit}
+            onUpdateItem={handleUpdateHabit}
+            onDeleteItem={handleDeleteHabit}
+            onMoveItem={handleMoveHabit}
+            onSnoozeNight={handleSnoozeNight}
+            onJumpToMeals={() => setActiveTab('coach')}
           />
         )}
 
@@ -852,12 +1027,13 @@ export default function App() {
           driveConfig={driveConfig}
           serverDriveConfigured={serverDriveConfigured}
           syncStatus={syncStatus}
+          reminderSettings={reminderSettings}
+          onSaveReminderSettings={handleSaveReminderSettings}
           onSaveDriveConfig={handleSaveDriveConfig}
           onSyncNow={handleSyncFromDrive}
           onUpdateSchedule={handleUpdateSchedule}
           onAddCustomExercise={handleAddCustomExercise}
           onRestoreState={handleRestoreState}
-          pwaInstall={pwaInstall}
           onClose={() => setIsMenuOpen(false)}
         />
       )}

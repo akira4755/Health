@@ -1,7 +1,7 @@
 import React from 'react';
 import { MoreVertical } from 'lucide-react';
 
-export type MainTab = 'coach' | 'today' | 'equipment' | 'muscles' | 'weight';
+export type MainTab = 'coach' | 'habits' | 'today' | 'equipment' | 'muscles' | 'weight';
 
 interface TopNavProps {
   activeTab: MainTab;
@@ -16,6 +16,7 @@ export const TopNav: React.FC<TopNavProps> = ({
 }) => {
   const tabs: { id: MainTab; label: string }[] = [
     { id: 'coach', label: 'Coach' },
+    { id: 'habits', label: 'Habits' },
     { id: 'today', label: 'Today' },
     { id: 'equipment', label: 'Equipment' },
     { id: 'muscles', label: 'Muscles' },

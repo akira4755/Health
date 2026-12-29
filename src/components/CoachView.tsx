@@ -8,6 +8,7 @@ import {
   Loader2,
   Check,
   AlertCircle,
+  Trash2,
 } from 'lucide-react';
 import {
   CoachChatMessage,
@@ -28,6 +29,7 @@ interface CoachViewProps {
     imageBase64?: string;
     imageMimeType?: string;
   }) => Promise<void>;
+  onDeleteMeal?: (mealId: string) => void;
 }
 
 interface MicroDisplayDef {
@@ -158,6 +160,7 @@ export const CoachView: React.FC<CoachViewProps> = ({
   isProcessing,
   processingLabel,
   onSubmitTurn,
+  onDeleteMeal,
 }) => {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [inputText, setInputText] = useState('');
@@ -332,14 +335,27 @@ export const CoachView: React.FC<CoachViewProps> = ({
                           {meal.name}
                         </span>
                       </div>
-                      <div className="flex-shrink-0 font-mono text-[10px] tabular-nums text-[#94a3b8]">
-                        <span className="text-white font-semibold">{Math.round(meal.macros.calories_kcal)}</span>
-                        <span className="text-[#64748b]"> · </span>
-                        <span className="text-[#10b981]">P{Math.round(meal.macros.protein_g)}</span>
-                        <span className="text-[#64748b]"> </span>
-                        <span>C{Math.round(meal.macros.carbs_g)}</span>
-                        <span className="text-[#64748b]"> </span>
-                        <span>F{Math.round(meal.macros.fat_g)}</span>
+                      <div className="flex-shrink-0 flex items-center gap-2 font-mono text-[10px] tabular-nums text-[#94a3b8]">
+                        <div>
+                          <span className="text-white font-semibold">{Math.round(meal.macros.calories_kcal)}</span>
+                          <span className="text-[#64748b]"> · </span>
+                          <span className="text-[#10b981]">P{Math.round(meal.macros.protein_g)}</span>
+                          <span className="text-[#64748b]"> </span>
+                          <span>C{Math.round(meal.macros.carbs_g)}</span>
+                          <span className="text-[#64748b]"> </span>
+                          <span>F{Math.round(meal.macros.fat_g)}</span>
+                        </div>
+                        {onDeleteMeal && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteMeal(meal.id)}
+                            className="text-[#64748b] hover:text-[#f43f5e] p-0.5 transition"
+                            aria-label="Delete meal"
+                            title="Delete meal"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -412,7 +428,7 @@ export const CoachView: React.FC<CoachViewProps> = ({
               Coach Ready
             </div>
             <p className="leading-relaxed">
-              Snap a meal photo or type what you ate to auto-log IFCT/USDA macros &amp; micros.
+              Type what you ate or snap a meal photo to log macros &amp; micros.
               Log sleep, soreness, or mood, or ask about today&apos;s targets.
             </p>
           </div>
@@ -426,7 +442,7 @@ export const CoachView: React.FC<CoachViewProps> = ({
                   {msg.hadPhoto && (
                     <span className="inline-flex items-center gap-1 text-[10px] font-mono text-[#10b981] bg-[#14171f] border border-[#262a36] px-1.5 py-0.5 rounded mb-1 mr-1.5">
                       <Camera className="w-2.5 h-2.5" />
-                      Photo analyzed &amp; purged
+                      Photo
                     </span>
                   )}
                   {msg.text && <div className="whitespace-pre-wrap leading-relaxed">{msg.text}</div>}

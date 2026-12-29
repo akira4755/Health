@@ -5,9 +5,12 @@ import {
   PrimaryMuscle,
   DriveSyncConfig,
   SyncStatus,
+  ReminderSettings,
 } from '../types/gym.ts';
 import { EQUIPMENT_CATEGORIES, MUSCLE_GROUPS_LIST } from '../data/masterCatalog.ts';
 import { isDriveConfigured } from '../services/driveSync.ts';
+import { loadGeminiApiKey, saveGeminiApiKey } from '../services/clientCoach.ts';
+import { isNativeAndroid, sendTestReminder } from '../services/reminders.ts';
 import {
   X,
   Plus,
@@ -20,43 +23,53 @@ import {
   Eye,
   EyeOff,
   Check,
-  Download,
-  Copy,
+  Bell,
+  KeyRound,
 } from 'lucide-react';
-import type { PWAInstallState } from '../hooks/usePWAInstall.ts';
 
 interface MenuSheetProps {
   gymState: GymState;
   driveConfig: DriveSyncConfig;
   serverDriveConfigured: boolean;
   syncStatus: SyncStatus;
+  reminderSettings: ReminderSettings;
+  onSaveReminderSettings: (settings: ReminderSettings) => Promise<void>;
   onSaveDriveConfig: (config: DriveSyncConfig) => void;
   onSyncNow: (overrideConfig?: DriveSyncConfig) => Promise<void>;
   onUpdateSchedule: (scheduleId: string, exerciseIds: string[]) => void;
   onAddCustomExercise: (exercise: ExerciseDefinition) => void;
   onRestoreState: (state: GymState) => void;
-  pwaInstall: PWAInstallState;
   onClose: () => void;
 }
 
-type MenuSection = 'drive_sync' | 'install' | 'schedule' | 'custom_exercise' | 'backup';
+type MenuSection = 'ai_alerts' | 'drive_sync' | 'schedule' | 'custom_exercise' | 'backup';
 
 export const MenuSheet: React.FC<MenuSheetProps> = ({
   gymState,
   driveConfig,
   serverDriveConfigured,
   syncStatus,
+  reminderSettings,
+  onSaveReminderSettings,
   onSaveDriveConfig,
   onSyncNow,
   onUpdateSchedule,
   onAddCustomExercise,
   onRestoreState,
-  pwaInstall,
   onClose,
 }) => {
-  const [activeSection, setActiveSection] = useState<MenuSection>('drive_sync');
+  const [activeSection, setActiveSection] = useState<MenuSection>('ai_alerts');
   const [selectedScheduleId, setSelectedScheduleId] = useState<string>('mon');
   const [notice, setNotice] = useState<{ text: string; isError?: boolean } | null>(null);
+
+  // Gemini API Key & Reminders state
+  const [geminiKey, setGeminiKey] = useState(() => loadGeminiApiKey());
+  const [showGeminiKey, setShowGeminiKey] = useState(false);
+  const [remEnabled, setRemEnabled] = useState(reminderSettings.enabled);
+  const [breakfastTime, setBreakfastTime] = useState(reminderSettings.breakfastTime);
+  const [lunchTime, setLunchTime] = useState(reminderSettings.lunchTime);
+  const [nightTime, setNightTime] = useState(reminderSettings.nightTime);
+  const [snoozeMinutes, setSnoozeMinutes] = useState(String(reminderSettings.snoozeMinutes || 30));
 
   // Drive Sync form state
   const [webAppUrl, setWebAppUrl] = useState(driveConfig.webAppUrl);
@@ -256,8 +269,19 @@ export const MenuSheet: React.FC<MenuSheetProps> = ({
           </button>
         </div>
 
-        {/* Section Navigation Tabs (Drive Sync replaces old AI tab) */}
+        {/* Section Navigation Tabs */}
         <div className="flex border-b border-[#262a36] bg-[#161922] text-xs font-semibold overflow-x-auto no-scrollbar flex-shrink-0">
+          <button
+            type="button"
+            onClick={() => setActiveSection('ai_alerts')}
+            className={`px-3 py-2.5 whitespace-nowrap transition ${
+              activeSection === 'ai_alerts'
+                ? 'text-white border-b-2 border-[#10b981] bg-[#14171f]'
+                : 'text-[#64748b] hover:text-[#94a3b8]'
+            }`}
+          >
+            AI &amp; Alerts
+          </button>
           <button
             type="button"
             onClick={() => setActiveSection('drive_sync')}
@@ -268,17 +292,6 @@ export const MenuSheet: React.FC<MenuSheetProps> = ({
             }`}
           >
             Drive Sync
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveSection('install')}
-            className={`px-3 py-2.5 whitespace-nowrap transition ${
-              activeSection === 'install'
-                ? 'text-white border-b-2 border-[#10b981] bg-[#14171f]'
-                : 'text-[#64748b] hover:text-[#94a3b8]'
-            }`}
-          >
-            Install
           </button>
           <button
             type="button"
@@ -347,7 +360,7 @@ export const MenuSheet: React.FC<MenuSheetProps> = ({
 
               {serverDriveConfigured && (
                 <div className="px-3 py-2 rounded-lg bg-[#10b981]/10 border border-[#10b981]/30 text-[11px] text-[#10b981]">
-                  Server secrets active (`APPS_SCRIPT_URL` &amp; `APPS_SCRIPT_SECRET`). Leave fields blank to use server defaults.
+                  Default cloud sync is active. Leave fields blank to use it.
                 </div>
               )}
 
@@ -411,60 +424,146 @@ export const MenuSheet: React.FC<MenuSheetProps> = ({
             </form>
           )}
 
-          {/* 1B. INSTALL ON PHONE */}
-          {activeSection === 'install' && (
-            <div className="space-y-3 text-xs">
-              {pwaInstall.isInstalled ? (
-                <div className="px-3 py-3 rounded-xl bg-[#10b981]/10 border border-[#10b981]/30 text-[#10b981] flex items-center gap-2">
-                  <Check className="w-4 h-4 flex-shrink-0" />
-                  <span>Gym is installed as a standalone app on this device.</span>
+          {/* 0. AI KEY & DAILY REMINDERS */}
+          {activeSection === 'ai_alerts' && (
+            <div className="space-y-4 select-text">
+              {/* Gemini API Key */}
+              <div className="space-y-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                  <KeyRound className="w-3.5 h-3.5 text-[#10b981]" />
+                  <span>Gemini API Key</span>
                 </div>
-              ) : pwaInstall.isInstallable ? (
+                <div className="relative">
+                  <input
+                    type={showGeminiKey ? 'text' : 'password'}
+                    placeholder="AIza..."
+                    value={geminiKey}
+                    onChange={(e) => setGeminiKey(e.target.value)}
+                    className="w-full bg-[#1c202a] border border-[#262a36] focus:border-[#10b981] focus:outline-none rounded-lg pl-3 pr-9 py-2 text-xs text-white font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowGeminiKey((prev) => !prev)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-white p-1"
+                    aria-label={showGeminiKey ? 'Hide key' : 'Show key'}
+                  >
+                    {showGeminiKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
                 <button
                   type="button"
-                  onClick={async () => {
-                    const accepted = await pwaInstall.install();
-                    if (accepted) showNotice('Installing Gym...');
+                  onClick={() => {
+                    saveGeminiApiKey(geminiKey);
+                    showNotice(geminiKey.trim() ? 'Gemini API key saved.' : 'Gemini API key cleared.');
                   }}
-                  className="w-full min-h-[44px] rounded-xl bg-[#10b981] hover:bg-[#059669] text-[#14171f] font-bold text-xs flex items-center justify-center gap-2 transition active:scale-98"
+                  className="w-full min-h-[38px] rounded-xl bg-[#1c202a] hover:bg-[#262a36] border border-[#262a36] text-xs font-semibold text-white transition"
                 >
-                  <Download className="w-4 h-4" />
-                  <span>Install Gym App</span>
+                  Save API Key
                 </button>
-              ) : pwaInstall.isInIframe ? (
-                <div className="space-y-2.5">
-                  <div className="px-3 py-2.5 rounded-xl bg-[#161922] border border-[#262a36] text-[#94a3b8] leading-relaxed">
-                    You are viewing Gym inside AI Studio. Installing from this frame installs AI Studio instead. Open the deployed standalone URL directly in Chrome to install Gym.
+              </div>
+
+              {/* Daily Reminders */}
+              <div className="pt-3 border-t border-[#262a36] space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                    <Bell className="w-3.5 h-3.5 text-[#38bdf8]" />
+                    <span>Daily Meal &amp; Night Reminders</span>
                   </div>
                   <button
                     type="button"
-                    onClick={async () => {
-                      try {
-                        await navigator.clipboard.writeText(window.location.href);
-                        showNotice('App URL copied.');
-                      } catch {
-                        showNotice('Copy failed — use the Deploy link.', true);
-                      }
-                    }}
-                    className="w-full min-h-[40px] rounded-xl bg-[#1c202a] hover:bg-[#262a36] border border-[#262a36] text-white font-semibold flex items-center justify-center gap-2 transition"
+                    onClick={() => setRemEnabled((prev) => !prev)}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition ${
+                      remEnabled
+                        ? 'bg-[#10b981] text-[#14171f]'
+                        : 'bg-[#1c202a] border border-[#262a36] text-[#64748b]'
+                    }`}
                   >
-                    <Copy className="w-3.5 h-3.5 text-[#10b981]" />
-                    <span>Copy Current App URL</span>
+                    {remEnabled ? 'ON' : 'OFF'}
                   </button>
                 </div>
-              ) : pwaInstall.isIOS ? (
-                <div className="px-3 py-2.5 rounded-xl bg-[#161922] border border-[#262a36] text-[#94a3b8] leading-relaxed">
-                  1. Tap Safari&apos;s <span className="text-white font-semibold">Share</span> button.
-                  <br />
-                  2. Tap <span className="text-white font-semibold">Add to Home Screen</span>.
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-[11px] text-[#64748b] block mb-1">Breakfast</label>
+                    <input
+                      type="time"
+                      value={breakfastTime}
+                      onChange={(e) => setBreakfastTime(e.target.value)}
+                      className="w-full bg-[#1c202a] border border-[#262a36] rounded-lg px-2.5 py-2 text-xs text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-[#64748b] block mb-1">Lunch</label>
+                    <input
+                      type="time"
+                      value={lunchTime}
+                      onChange={(e) => setLunchTime(e.target.value)}
+                      className="w-full bg-[#1c202a] border border-[#262a36] rounded-lg px-2.5 py-2 text-xs text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-[#64748b] block mb-1">Night Checklist</label>
+                    <input
+                      type="time"
+                      value={nightTime}
+                      onChange={(e) => setNightTime(e.target.value)}
+                      className="w-full bg-[#1c202a] border border-[#262a36] rounded-lg px-2.5 py-2 text-xs text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-[#64748b] block mb-1">Snooze (min)</label>
+                    <input
+                      type="number"
+                      min={5}
+                      max={120}
+                      value={snoozeMinutes}
+                      onChange={(e) => setSnoozeMinutes(e.target.value)}
+                      className="w-full bg-[#1c202a] border border-[#262a36] rounded-lg px-2.5 py-2 text-xs text-white font-mono"
+                    />
+                  </div>
                 </div>
-              ) : (
-                <div className="px-3 py-2.5 rounded-xl bg-[#161922] border border-[#262a36] text-[#94a3b8] leading-relaxed">
-                  Open Chrome&apos;s <span className="text-white font-semibold">⋮</span> menu and tap{' '}
-                  <span className="text-white font-semibold">Install app</span> or{' '}
-                  <span className="text-white font-semibold">Add to Home screen</span>.
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await onSaveReminderSettings({
+                        ...reminderSettings,
+                        enabled: remEnabled,
+                        breakfastTime,
+                        lunchTime,
+                        nightTime,
+                        snoozeMinutes: Math.max(5, Math.min(120, Number(snoozeMinutes) || 30)),
+                      });
+                      showNotice('Reminders updated.');
+                    }}
+                    className="min-h-[40px] rounded-xl bg-[#10b981] hover:bg-[#059669] text-[#14171f] font-bold text-xs transition active:scale-95"
+                  >
+                    Save Schedule
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await sendTestReminder();
+                      showNotice(
+                        ok
+                          ? 'Test notification scheduled in 5 seconds.'
+                          : 'Native notifications work in the installed Android APK.',
+                        !ok
+                      );
+                    }}
+                    className="min-h-[40px] rounded-xl bg-[#1c202a] hover:bg-[#262a36] border border-[#262a36] text-xs font-semibold text-[#cbd5e1] transition"
+                  >
+                    Test Alert (5s)
+                  </button>
                 </div>
-              )}
+
+                {!isNativeAndroid() && (
+                  <p className="text-[11px] text-[#64748b] leading-relaxed">
+                    Scheduled background alarms and 30-minute notification snooze run natively in the Android app.
+                  </p>
+                )}
+              </div>
             </div>
           )}
 

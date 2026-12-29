@@ -64,7 +64,9 @@ export const DEFAULT_USER_PROFILE: UserProfile = {
     micros: { ...DEFAULT_MICRO_TARGETS },
   },
   baseline_labs: {
-    flagged_markers: [],
+    date: '2026-11-29',
+    flagged_markers: ['LDL 184', 'ApoB 137', 'Omega-3', 'Vitamin D', 'Vitamin B12'],
+    notes: 'LDL 184 mg/dL, ApoB 137 mg/dL; prioritize high fiber, omega-3, and low saturated fat.',
   },
 };
 
