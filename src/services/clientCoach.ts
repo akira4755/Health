@@ -10,7 +10,7 @@ import {
 } from '../types/gym.ts';
 
 const GEMINI_KEY_STORAGE = 'gym_gemini_api_key_v1';
-const COACH_MODEL = 'gemini-2.5-flash';
+const COACH_MODEL = 'gemini-3.5-flash-lite';
 
 export interface ClientCoachRequest {
   text?: string;

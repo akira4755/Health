@@ -9,7 +9,7 @@ import {
   UserProfile,
 } from '../types/gym.ts';
 
-const COACH_MODEL = 'gemini-2.5-flash';
+const COACH_MODEL = 'gemini-3.5-flash-lite';
 
 const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/jpeg',
