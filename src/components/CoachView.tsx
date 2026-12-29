@@ -243,7 +243,7 @@ export const CoachView: React.FC<CoachViewProps> = ({
   const kcalTarget = Math.round(targets.calories_kcal).toLocaleString('en-US');
 
   return (
-    <div className="flex flex-col h-[calc(100dvh-120px)] bg-[#14171f] text-[#e2e8f0]">
+    <div className="flex flex-col flex-1 min-h-0 h-full bg-[#14171f] text-[#e2e8f0]">
       {/* Pinned Top Strip (36px compact bar, tabular-nums) */}
       <div className="flex-shrink-0 border-b border-[#262a36] bg-[#161922] relative z-20">
         <button

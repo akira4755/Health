@@ -963,8 +963,8 @@ export default function App() {
     : undefined;
 
   return (
-    <div className="min-h-screen bg-[#14171f] text-[#e2e8f0] flex flex-col font-sans select-none antialiased">
-      {/* Top Navigation Bar: [ Coach ] [ Today ] [ Equipment ] [ Muscles ] [ Weight ] [ ⋮ ] */}
+    <div className="h-[100dvh] w-full bg-[#14171f] text-[#e2e8f0] flex flex-col overflow-hidden font-sans select-none antialiased">
+      {/* Top Header Bar */}
       <TopNav
         activeTab={activeTab}
         onSelectTab={(t) => setActiveTab(t)}
@@ -972,7 +972,13 @@ export default function App() {
       />
 
       {/* Main View Display */}
-      <main className="flex-1 overflow-x-hidden">
+      <main
+        className={
+          activeTab === 'coach'
+            ? 'flex-1 min-h-0 flex flex-col overflow-hidden'
+            : 'flex-1 min-h-0 overflow-y-auto overflow-x-hidden'
+        }
+      >
         {activeTab === 'coach' && (
           <CoachView
             profile={profile}

@@ -28,6 +28,28 @@ const MUSCLE_MAP: Record<MuscleGroup, PrimaryMuscle[]> = {
   lower_back: ['Lower Back'],
 };
 
+// Reverse map: PrimaryMuscle pill -> anatomical diagram MuscleGroup highlight
+const PRIMARY_TO_DIAGRAM: Partial<Record<PrimaryMuscle, MuscleGroup>> = {
+  Chest: 'chest',
+  Shoulders: 'front_delts',
+  'Rear Delts': 'rear_delts',
+  Triceps: 'triceps',
+  Biceps: 'biceps',
+  Forearms: 'forearms',
+  Abs: 'abs_obliques',
+  'Abs/Obliques': 'abs_obliques',
+  Quads: 'quads',
+  Hamstrings: 'hamstrings',
+  Glutes: 'glutes',
+  Hips: 'glutes',
+  'Hip Flexors': 'glutes',
+  Calves: 'calves',
+  Lats: 'lats',
+  'Upper Back': 'upper_back_traps',
+  Traps: 'upper_back_traps',
+  'Lower Back': 'lower_back',
+};
+
 export const MusclesView: React.FC<MusclesViewProps> = ({
   masterExercises,
   onOpenCalibration,
@@ -70,20 +92,21 @@ export const MusclesView: React.FC<MusclesViewProps> = ({
       </div>
 
       {/* Quick Muscle Pills Carousel */}
-      <div className="flex gap-1 overflow-x-auto p-2 bg-[#161922] border-b border-[#262a36] no-scrollbar">
+      <div className="flex gap-1.5 overflow-x-auto p-2.5 bg-[#161922] border-b border-[#262a36] no-scrollbar">
         {MUSCLE_GROUPS_LIST.map((m) => {
           const isSelected = selectedPrimaryMuscle === m.id;
           return (
             <button
               key={m.id}
               onClick={() => {
-                setSelectedPrimaryMuscle(isSelected ? null : m.id);
-                setSelectedDiagramMuscle(null);
+                const nextPrimary = isSelected ? null : m.id;
+                setSelectedPrimaryMuscle(nextPrimary);
+                setSelectedDiagramMuscle(nextPrimary ? PRIMARY_TO_DIAGRAM[nextPrimary] || null : null);
               }}
-              className={`px-2.5 py-1 rounded text-[11px] font-semibold whitespace-nowrap transition ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
                 isSelected
-                  ? 'bg-[#10b981] text-[#14171f]'
-                  : 'bg-[#1c202a] text-[#94a3b8] hover:text-white'
+                  ? 'bg-[#f43f5e] text-white'
+                  : 'bg-[#1c202a] text-[#94a3b8] hover:text-white border border-[#262a36]'
               }`}
             >
               {m.label}

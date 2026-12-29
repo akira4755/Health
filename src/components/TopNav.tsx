@@ -33,7 +33,7 @@ export const TopNav: React.FC<TopNavProps> = ({
 }) => {
   return (
     <header
-      className="sticky top-0 z-40 bg-[#14171f] border-b border-[#262a36] px-3.5 pb-2.5 flex items-end justify-between select-none"
+      className="flex-shrink-0 z-40 bg-[#14171f] border-b border-[#262a36] px-3.5 pb-2.5 flex items-end justify-between select-none"
       style={{ paddingTop: 'max(env(safe-area-inset-top, 0px), 10px)', minHeight: '54px' }}
     >
       <div className="flex items-center gap-2.5">
@@ -86,7 +86,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) 
 
   return (
     <nav
-      className="fixed bottom-0 inset-x-0 z-40 bg-[#14171f]/95 backdrop-blur-sm border-t border-[#262a36] grid grid-cols-5 select-none"
+      className="flex-shrink-0 w-full z-40 bg-[#14171f] border-t border-[#262a36] grid grid-cols-5 select-none"
       style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 6px)' }}
     >
       {navItems.map((item) => {
