@@ -260,6 +260,12 @@ export default function App() {
     }
   }, [habitState]);
 
+  const todayKey = gymState.lastDateKey;
+  const todayLogs = gymState.dailyLogs[todayKey] || {};
+  const currentSchedule = gymState.isHomeMode
+    ? gymState.schedules['wfh'] || gymState.schedules[gymState.currentDayId]
+    : gymState.schedules[gymState.currentDayId] || gymState.schedules['mon'];
+
   // Initialize native Android daily reminders & notification tap listeners
   useEffect(() => {
     const isSubmittedToday = Boolean(habitState.submittedDates?.[todayKey]);
@@ -267,12 +273,6 @@ export default function App() {
     const detach = attachNotificationListeners((targetTab) => setActiveTab(targetTab));
     return detach;
   }, [todayKey]);
-
-  const todayKey = gymState.lastDateKey;
-  const todayLogs = gymState.dailyLogs[todayKey] || {};
-  const currentSchedule = gymState.isHomeMode
-    ? gymState.schedules['wfh'] || gymState.schedules[gymState.currentDayId]
-    : gymState.schedules[gymState.currentDayId] || gymState.schedules['mon'];
 
   // Background Drive file saver (falls back cleanly to localStorage if offline or unconfigured)
   const syncTimersRef = useRef<Record<string, number>>({});
