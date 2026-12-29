@@ -34,9 +34,9 @@ import {
   normalizeDailyNutritionLog,
   mergeHydratedWorkoutFiles,
 } from './services/driveSync.ts';
-import { TopNav, MainTab } from './components/TopNav.tsx';
+import { TopNav, BottomNav, MainTab } from './components/TopNav.tsx';
 import { CoachView } from './components/CoachView.tsx';
-import { ChecklistView, DEFAULT_HABIT_ITEMS } from './components/ChecklistView.tsx';
+import { ChecklistView, DEFAULT_HABIT_ITEMS, WRITE_HABIT_ID } from './components/ChecklistView.tsx';
 import { TodayView } from './components/TodayView.tsx';
 import { EquipmentView } from './components/EquipmentView.tsx';
 import { MusclesView } from './components/MusclesView.tsx';
@@ -47,7 +47,6 @@ import { processCoachTurnClient } from './services/clientCoach.ts';
 import {
   loadReminderSettings,
   syncDailyReminders,
-  snoozeNightChecklist,
   attachNotificationListeners,
 } from './services/reminders.ts';
 
@@ -55,7 +54,7 @@ const STORAGE_KEY = 'gym_tracker_state_v4';
 const PROFILE_STORAGE_KEY = 'gym_user_profile_v1';
 const NUTRITION_STORAGE_KEY = 'gym_daily_nutrition_v1';
 const COACH_MESSAGES_KEY = 'gym_coach_messages_v1';
-const HABITS_STORAGE_KEY = 'gym_habits_state_v1';
+const HABITS_STORAGE_KEY = 'gym_habits_state_v2';
 
 const getInitialGymState = (): GymState => {
   const todayKey = getIsoDateKey();
@@ -99,11 +98,11 @@ export default function App() {
 
         if (
           !parsed.version ||
-          parsed.version < 4 ||
+          parsed.version < 5 ||
           !parsed.masterExercises ||
           Object.keys(parsed.masterExercises).length < 140
         ) {
-          parsed.version = 4;
+          parsed.version = 5;
           parsed.masterExercises = MASTER_EXERCISES;
           parsed.schedules = DEFAULT_SCHEDULES;
         }
@@ -173,7 +172,7 @@ export default function App() {
   const [isCoachProcessing, setIsCoachProcessing] = useState(false);
   const [coachProcessingLabel, setCoachProcessingLabel] = useState('');
 
-  // Editable Daily Habits & Night Closing Checklist
+  // Editable Daily Habits & Night Closing Checklist (resets at 2:00 AM)
   const [habitState, setHabitState] = useState<HabitState>(() => {
     try {
       const stored = localStorage.getItem(HABITS_STORAGE_KEY);
@@ -183,6 +182,8 @@ export default function App() {
           return {
             items: parsed.items,
             completions: parsed.completions || {},
+            submittedDates: parsed.submittedDates || {},
+            journalEntries: parsed.journalEntries || {},
           };
         }
       }
@@ -192,6 +193,8 @@ export default function App() {
     return {
       items: DEFAULT_HABIT_ITEMS,
       completions: {},
+      submittedDates: {},
+      journalEntries: {},
     };
   });
 
@@ -257,18 +260,13 @@ export default function App() {
     }
   }, [habitState]);
 
-  // Initialize native Android daily reminders & notification tap/snooze listeners
+  // Initialize native Android daily reminders & notification tap listeners
   useEffect(() => {
-    void syncDailyReminders(reminderSettings);
-    const detach = attachNotificationListeners(
-      (targetTab) => setActiveTab(targetTab),
-      (snoozedIso) => {
-        setReminderSettings((prev) => ({ ...prev, snoozedUntil: snoozedIso }));
-        showToast('Night checklist snoozed 30 min.');
-      }
-    );
+    const isSubmittedToday = Boolean(habitState.submittedDates?.[todayKey]);
+    void syncDailyReminders(reminderSettings, isSubmittedToday);
+    const detach = attachNotificationListeners((targetTab) => setActiveTab(targetTab));
     return detach;
-  }, [showToast]);
+  }, [todayKey]);
 
   const todayKey = gymState.lastDateKey;
   const todayLogs = gymState.dailyLogs[todayKey] || {};
@@ -664,14 +662,65 @@ export default function App() {
 
   const handleSaveReminderSettings = async (next: ReminderSettings) => {
     setReminderSettings(next);
-    await syncDailyReminders(next);
+    const isSubmittedToday = Boolean(habitState.submittedDates?.[todayKey]);
+    await syncDailyReminders(next, isSubmittedToday);
   };
 
-  const handleSnoozeNight = async () => {
-    const mins = reminderSettings.snoozeMinutes || 30;
-    const iso = await snoozeNightChecklist(mins);
-    setReminderSettings((prev) => ({ ...prev, snoozedUntil: iso }));
-    showToast(`Snoozed for ${mins} minutes.`);
+  const handleSaveJournal = (text: string) => {
+    setHabitState((prev) => {
+      const todayMap = prev.completions[todayKey] || {};
+      const writeItem = prev.items.find(
+        (i) => i.id === WRITE_HABIT_ID || i.text.toLowerCase().includes('50 words')
+      );
+      const nextState: HabitState = {
+        ...prev,
+        journalEntries: {
+          ...(prev.journalEntries || {}),
+          [todayKey]: text,
+        },
+        completions: {
+          ...prev.completions,
+          [todayKey]: {
+            ...todayMap,
+            ...(writeItem ? { [writeItem.id]: true } : {}),
+          },
+        },
+      };
+      scheduleDriveWorkoutSave('habits_log.json', nextState);
+      return nextState;
+    });
+    showToast('Journal saved & checked off.');
+  };
+
+  const handleSubmitDay = async () => {
+    const nowIso = new Date().toISOString();
+    setHabitState((prev) => {
+      const nextState: HabitState = {
+        ...prev,
+        submittedDates: {
+          ...(prev.submittedDates || {}),
+          [todayKey]: nowIso,
+        },
+      };
+      scheduleDriveWorkoutSave('habits_log.json', nextState);
+      return nextState;
+    });
+    await syncDailyReminders(reminderSettings, true);
+    showToast('Day submitted! Night reminders stopped until tomorrow.');
+  };
+
+  const handleResetFullBodyStarter = () => {
+    setGymState((prev) => {
+      const nextSchedules = DEFAULT_SCHEDULES;
+      scheduleDriveWorkoutSave('workouts_catalog.json', {
+        masterExercises: prev.masterExercises,
+        schedules: nextSchedules,
+      });
+      return {
+        ...prev,
+        schedules: nextSchedules,
+      };
+    });
   };
 
   // --- Existing Workout & Weight Handlers (with Drive Sync hooks) ---
@@ -940,13 +989,16 @@ export default function App() {
           <ChecklistView
             items={habitState.items}
             todayCompletions={habitState.completions[todayKey] || {}}
+            todaySubmittedAt={habitState.submittedDates?.[todayKey]}
+            todayJournalText={habitState.journalEntries?.[todayKey] || ''}
             reminderSettings={reminderSettings}
             onToggleItem={handleToggleHabit}
+            onSaveJournal={handleSaveJournal}
             onAddItem={handleAddHabit}
             onUpdateItem={handleUpdateHabit}
             onDeleteItem={handleDeleteHabit}
             onMoveItem={handleMoveHabit}
-            onSnoozeNight={handleSnoozeNight}
+            onSubmitDay={handleSubmitDay}
             onJumpToMeals={() => setActiveTab('coach')}
           />
         )}
@@ -999,9 +1051,12 @@ export default function App() {
         )}
       </main>
 
+      {/* Bottom Navigation Bar */}
+      <BottomNav activeTab={activeTab} onSelectTab={(t) => setActiveTab(t)} />
+
       {/* Subtle Toast Banner */}
       {toast && (
-        <div className="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 px-3 py-1.5 rounded-lg bg-[#1c202a] border border-[#10b981]/50 text-xs font-medium text-[#e2e8f0] shadow-xl">
+        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-lg bg-[#1c202a] border border-[#10b981]/50 text-xs font-medium text-[#e2e8f0] shadow-xl">
           {toast}
         </div>
       )}
@@ -1032,6 +1087,7 @@ export default function App() {
           onSaveDriveConfig={handleSaveDriveConfig}
           onSyncNow={handleSyncFromDrive}
           onUpdateSchedule={handleUpdateSchedule}
+          onResetFullBodyStarter={handleResetFullBodyStarter}
           onAddCustomExercise={handleAddCustomExercise}
           onRestoreState={handleRestoreState}
           onClose={() => setIsMenuOpen(false)}

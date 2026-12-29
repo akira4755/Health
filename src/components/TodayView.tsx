@@ -51,40 +51,44 @@ export const TodayView: React.FC<TodayViewProps> = ({
   );
 
   const days: { id: string; label: string; focus: string }[] = [
-    { id: 'mon', label: 'Monday', focus: 'Chest & Back' },
-    { id: 'tue', label: 'Tuesday', focus: 'Shoulders & Triceps' },
-    { id: 'wed', label: 'Wednesday', focus: 'Abs, Forearms & Traps' },
-    { id: 'thu', label: 'Thursday', focus: 'Back & Biceps' },
-    { id: 'fri', label: 'Friday', focus: 'Legs & Chest Touch-up' },
+    { id: 'mon', label: 'Monday', focus: 'Full Body A · Push & Legs' },
+    { id: 'tue', label: 'Tuesday', focus: 'Full Body B · Pull & Hinge' },
+    { id: 'wed', label: 'Wednesday', focus: 'Full Body C · Core & Cond.' },
+    { id: 'thu', label: 'Thursday', focus: 'Full Body D · Upper & Post.' },
+    { id: 'fri', label: 'Friday', focus: 'Full Body E · Strength & Mob.' },
     { id: 'wfh', label: 'Home Mode', focus: 'Indoor Routine' },
   ];
 
+  const completedCount = exerciseList.filter((e) => todayLogs[e.id]?.completed).length;
+  const completionPct =
+    exerciseList.length > 0 ? Math.round((completedCount / exerciseList.length) * 100) : 0;
+
   return (
-    <div className="flex flex-col min-h-[calc(100vh-48px)] pb-8 select-none">
-      {/* Subtle Subheader (Single Line) */}
-      <div className="h-9 px-3 flex items-center justify-between border-b border-[#262a36] bg-[#14171f] text-xs">
+    <div className="flex flex-col pb-24 select-none">
+      {/* Subheader (Larger tap targets) */}
+      <div className="min-h-[48px] px-3.5 py-2 flex items-center justify-between border-b border-[#262a36] bg-[#161922] text-sm">
         {/* Day Name / Focus Dropdown Trigger */}
-        <div className="relative">
+        <div className="relative min-w-0">
           <button
             onClick={() => setShowDayPicker(!showDayPicker)}
-            className="flex items-center gap-1 font-medium text-[#94a3b8] hover:text-white transition"
+            className="flex items-center gap-1.5 font-medium text-[#cbd5e1] hover:text-white transition py-1"
           >
-            <span className="text-white font-semibold">{activeSchedule.name}</span>
+            <span className="text-white font-bold">{activeSchedule.name}</span>
             <span className="text-[#64748b]">·</span>
-            <span className="text-[#94a3b8] truncate max-w-[170px]">
+            <span className="text-[#94a3b8] text-xs truncate max-w-[160px]">
               {activeSchedule.focus}
             </span>
-            <ChevronDown className="w-3.5 h-3.5 text-[#64748b] ml-0.5" />
+            <ChevronDown className="w-4 h-4 text-[#64748b] flex-shrink-0" />
           </button>
 
-          {/* Minimal Day Dropdown Modal */}
+          {/* Day Dropdown Modal */}
           {showDayPicker && (
             <>
               <div
                 className="fixed inset-0 z-30"
                 onClick={() => setShowDayPicker(false)}
               />
-              <div className="absolute top-8 left-0 z-40 w-56 rounded-xl bg-[#1c202a] border border-[#262a36] shadow-xl py-1 text-xs">
+              <div className="absolute top-10 left-0 z-40 w-64 rounded-xl bg-[#1c202a] border border-[#262a36] shadow-xl py-1.5 text-sm">
                 {days.map((d) => (
                   <button
                     key={d.id}
@@ -92,12 +96,12 @@ export const TodayView: React.FC<TodayViewProps> = ({
                       onSelectSchedule(d.id);
                       setShowDayPicker(false);
                     }}
-                    className={`w-full text-left px-3 py-2 flex items-center justify-between hover:bg-[#262a36] transition ${
+                    className={`w-full text-left px-3.5 py-2.5 flex items-center justify-between hover:bg-[#262a36] transition ${
                       activeSchedule.id === d.id ? 'text-[#10b981] font-semibold' : 'text-[#cbd5e1]'
                     }`}
                   >
                     <span>{d.label}</span>
-                    <span className="text-[10px] text-[#64748b]">{d.focus}</span>
+                    <span className="text-[11px] text-[#64748b]">{d.focus}</span>
                   </button>
                 ))}
               </div>
@@ -105,19 +109,32 @@ export const TodayView: React.FC<TodayViewProps> = ({
           )}
         </div>
 
-        {/* Subtle Home Mode Toggle */}
+        {/* Home Mode Toggle */}
         <button
           onClick={onToggleHomeMode}
-          className={`h-6 px-2 rounded flex items-center gap-1 text-[11px] font-semibold border transition active:scale-95 ${
+          className={`h-9 px-3 rounded-lg flex items-center gap-1.5 text-xs font-semibold border transition active:scale-95 flex-shrink-0 ${
             isHomeMode
               ? 'bg-[#10b981]/20 border-[#10b981]/40 text-[#10b981]'
-              : 'bg-[#1c202a] border-[#262a36] text-[#64748b] hover:text-[#94a3b8]'
+              : 'bg-[#1c202a] border-[#262a36] text-[#cbd5e1] hover:text-white'
           }`}
           title="Toggle Home Mode"
         >
-          <ArrowLeftRight className="w-3 h-3" />
-          <span>{isHomeMode ? 'Home Mode' : 'Gym'}</span>
+          <ArrowLeftRight className="w-3.5 h-3.5" />
+          <span>{isHomeMode ? 'Home' : 'Gym'}</span>
         </button>
+      </div>
+
+      {/* Session Progress Strip */}
+      <div className="px-3.5 py-2 bg-[#14171f] border-b border-[#262a36] flex items-center gap-3">
+        <div className="flex-1 h-2 rounded-full bg-[#262a36] overflow-hidden">
+          <div
+            className="h-full bg-[#10b981] rounded-full transition-all"
+            style={{ width: `${completionPct}%` }}
+          />
+        </div>
+        <span className="font-mono text-xs tabular-nums text-[#94a3b8] flex-shrink-0">
+          {completedCount}/{exerciseList.length}
+        </span>
       </div>
 
       {/* Unified List with Small Minimalist Dividers for Exercises, Cardio & Stretching */}

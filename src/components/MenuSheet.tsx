@@ -10,7 +10,7 @@ import {
 import { EQUIPMENT_CATEGORIES, MUSCLE_GROUPS_LIST } from '../data/masterCatalog.ts';
 import { isDriveConfigured } from '../services/driveSync.ts';
 import { loadGeminiApiKey, saveGeminiApiKey } from '../services/clientCoach.ts';
-import { isNativeAndroid, sendTestReminder } from '../services/reminders.ts';
+import { sendTestReminder } from '../services/reminders.ts';
 import {
   X,
   Plus,
@@ -37,6 +37,7 @@ interface MenuSheetProps {
   onSaveDriveConfig: (config: DriveSyncConfig) => void;
   onSyncNow: (overrideConfig?: DriveSyncConfig) => Promise<void>;
   onUpdateSchedule: (scheduleId: string, exerciseIds: string[]) => void;
+  onResetFullBodyStarter: () => void;
   onAddCustomExercise: (exercise: ExerciseDefinition) => void;
   onRestoreState: (state: GymState) => void;
   onClose: () => void;
@@ -54,6 +55,7 @@ export const MenuSheet: React.FC<MenuSheetProps> = ({
   onSaveDriveConfig,
   onSyncNow,
   onUpdateSchedule,
+  onResetFullBodyStarter,
   onAddCustomExercise,
   onRestoreState,
   onClose,
@@ -69,7 +71,6 @@ export const MenuSheet: React.FC<MenuSheetProps> = ({
   const [breakfastTime, setBreakfastTime] = useState(reminderSettings.breakfastTime);
   const [lunchTime, setLunchTime] = useState(reminderSettings.lunchTime);
   const [nightTime, setNightTime] = useState(reminderSettings.nightTime);
-  const [snoozeMinutes, setSnoozeMinutes] = useState(String(reminderSettings.snoozeMinutes || 30));
 
   // Drive Sync form state
   const [webAppUrl, setWebAppUrl] = useState(driveConfig.webAppUrl);
@@ -482,14 +483,14 @@ export const MenuSheet: React.FC<MenuSheetProps> = ({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-3 gap-2">
                   <div>
                     <label className="text-[11px] text-[#64748b] block mb-1">Breakfast</label>
                     <input
                       type="time"
                       value={breakfastTime}
                       onChange={(e) => setBreakfastTime(e.target.value)}
-                      className="w-full bg-[#1c202a] border border-[#262a36] rounded-lg px-2.5 py-2 text-xs text-white font-mono"
+                      className="w-full bg-[#1c202a] border border-[#262a36] rounded-lg px-2 py-2 text-xs text-white font-mono"
                     />
                   </div>
                   <div>
@@ -498,27 +499,16 @@ export const MenuSheet: React.FC<MenuSheetProps> = ({
                       type="time"
                       value={lunchTime}
                       onChange={(e) => setLunchTime(e.target.value)}
-                      className="w-full bg-[#1c202a] border border-[#262a36] rounded-lg px-2.5 py-2 text-xs text-white font-mono"
+                      className="w-full bg-[#1c202a] border border-[#262a36] rounded-lg px-2 py-2 text-xs text-white font-mono"
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] text-[#64748b] block mb-1">Night Checklist</label>
+                    <label className="text-[11px] text-[#64748b] block mb-1">Night (10m loop)</label>
                     <input
                       type="time"
                       value={nightTime}
                       onChange={(e) => setNightTime(e.target.value)}
-                      className="w-full bg-[#1c202a] border border-[#262a36] rounded-lg px-2.5 py-2 text-xs text-white font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] text-[#64748b] block mb-1">Snooze (min)</label>
-                    <input
-                      type="number"
-                      min={5}
-                      max={120}
-                      value={snoozeMinutes}
-                      onChange={(e) => setSnoozeMinutes(e.target.value)}
-                      className="w-full bg-[#1c202a] border border-[#262a36] rounded-lg px-2.5 py-2 text-xs text-white font-mono"
+                      className="w-full bg-[#1c202a] border border-[#262a36] rounded-lg px-2 py-2 text-xs text-white font-mono"
                     />
                   </div>
                 </div>
@@ -528,16 +518,14 @@ export const MenuSheet: React.FC<MenuSheetProps> = ({
                     type="button"
                     onClick={async () => {
                       await onSaveReminderSettings({
-                        ...reminderSettings,
                         enabled: remEnabled,
                         breakfastTime,
                         lunchTime,
                         nightTime,
-                        snoozeMinutes: Math.max(5, Math.min(120, Number(snoozeMinutes) || 30)),
                       });
                       showNotice('Reminders updated.');
                     }}
-                    className="min-h-[40px] rounded-xl bg-[#10b981] hover:bg-[#059669] text-[#14171f] font-bold text-xs transition active:scale-95"
+                    className="min-h-[42px] rounded-xl bg-[#10b981] hover:bg-[#059669] text-[#14171f] font-bold text-xs transition active:scale-95"
                   >
                     Save Schedule
                   </button>
@@ -552,17 +540,15 @@ export const MenuSheet: React.FC<MenuSheetProps> = ({
                         !ok
                       );
                     }}
-                    className="min-h-[40px] rounded-xl bg-[#1c202a] hover:bg-[#262a36] border border-[#262a36] text-xs font-semibold text-[#cbd5e1] transition"
+                    className="min-h-[42px] rounded-xl bg-[#1c202a] hover:bg-[#262a36] border border-[#262a36] text-xs font-semibold text-[#cbd5e1] transition"
                   >
                     Test Alert (5s)
                   </button>
                 </div>
 
-                {!isNativeAndroid() && (
-                  <p className="text-[11px] text-[#64748b] leading-relaxed">
-                    Scheduled background alarms and 30-minute notification snooze run natively in the Android app.
-                  </p>
-                )}
+                <p className="text-[11px] text-[#64748b] leading-relaxed">
+                  Night reminders repeat every 10 minutes until you tap Submit Day on Habits. Everything resets at 2:00 AM.
+                </p>
               </div>
             </div>
           )}
@@ -570,20 +556,29 @@ export const MenuSheet: React.FC<MenuSheetProps> = ({
           {/* 2. EDIT WEEKLY SCHEDULE */}
           {activeSection === 'schedule' && (
             <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-[#94a3b8]">Select Schedule:</span>
+              <div className="flex items-center justify-between gap-2">
                 <select
                   value={selectedScheduleId}
                   onChange={(e) => setSelectedScheduleId(e.target.value)}
-                  className="bg-[#1c202a] border border-[#262a36] text-white text-xs rounded-lg px-2 py-1 font-semibold"
+                  className="flex-1 bg-[#1c202a] border border-[#262a36] text-white text-xs rounded-lg px-2.5 py-2 font-semibold"
                 >
-                  <option value="mon">Monday (Chest &amp; Back)</option>
-                  <option value="tue">Tuesday (Shoulders &amp; Triceps)</option>
-                  <option value="wed">Wednesday (Abs, Forearms &amp; Traps)</option>
-                  <option value="thu">Thursday (Back &amp; Biceps)</option>
-                  <option value="fri">Friday (Legs &amp; Chest Touch-up)</option>
+                  <option value="mon">Monday (Full Body A)</option>
+                  <option value="tue">Tuesday (Full Body B)</option>
+                  <option value="wed">Wednesday (Full Body C)</option>
+                  <option value="thu">Thursday (Full Body D)</option>
+                  <option value="fri">Friday (Full Body E)</option>
                   <option value="wfh">Home Mode (Indoor Routine)</option>
                 </select>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onResetFullBodyStarter();
+                    showNotice('Loaded Full-Body starter schedules.');
+                  }}
+                  className="px-2.5 py-2 rounded-lg bg-[#1c202a] border border-[#10b981]/40 text-[#10b981] text-[11px] font-semibold whitespace-nowrap"
+                >
+                  Reset Starter
+                </button>
               </div>
 
               {/* Add exercise selector from catalog */}

@@ -243,7 +243,7 @@ export const CoachView: React.FC<CoachViewProps> = ({
   const kcalTarget = Math.round(targets.calories_kcal).toLocaleString('en-US');
 
   return (
-    <div className="flex flex-col h-[calc(100dvh-48px)] bg-[#14171f] text-[#e2e8f0]">
+    <div className="flex flex-col h-[calc(100dvh-120px)] bg-[#14171f] text-[#e2e8f0]">
       {/* Pinned Top Strip (36px compact bar, tabular-nums) */}
       <div className="flex-shrink-0 border-b border-[#262a36] bg-[#161922] relative z-20">
         <button
@@ -653,14 +653,14 @@ export const CoachView: React.FC<CoachViewProps> = ({
             onChange={(e) => setInputText(e.target.value)}
             placeholder="Log meal, mood, soreness, or ask..."
             disabled={isProcessing}
-            className="flex-1 min-w-0 h-10 px-3 rounded-lg bg-[#14171f] border border-[#262a36] focus:border-[#10b981] focus:outline-none text-xs text-white placeholder-[#64748b] select-text disabled:opacity-50"
+            className="flex-1 min-w-0 h-11 px-3.5 rounded-lg bg-[#14171f] border border-[#262a36] focus:border-[#10b981] focus:outline-none text-sm text-white placeholder-[#64748b] select-text disabled:opacity-50"
           />
 
           {/* Send Button */}
           <button
             type="submit"
             disabled={isProcessing || (!inputText.trim() && !pendingPhoto)}
-            className="w-10 h-10 flex-shrink-0 rounded-lg bg-[#10b981] hover:bg-[#059669] disabled:bg-[#262a36] disabled:text-[#64748b] text-[#14171f] flex items-center justify-center transition active:scale-95"
+            className="w-11 h-11 flex-shrink-0 rounded-lg bg-[#10b981] hover:bg-[#059669] disabled:bg-[#262a36] disabled:text-[#64748b] text-[#14171f] flex items-center justify-center transition active:scale-95"
             aria-label="Send"
           >
             <Send className="w-4 h-4" />

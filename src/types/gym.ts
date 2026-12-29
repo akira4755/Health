@@ -247,7 +247,9 @@ export interface HabitItem {
 
 export interface HabitState {
   items: HabitItem[];
-  completions: Record<string, Record<string, boolean>>; // keyed by YYYY-MM-DD
+  completions: Record<string, Record<string, boolean>>; // keyed by logical YYYY-MM-DD (resets at 2 AM)
+  submittedDates?: Record<string, string>; // logical YYYY-MM-DD -> ISO timestamp when Submit Day was pressed
+  journalEntries?: Record<string, string>; // logical YYYY-MM-DD -> 50+ word daily journal text
 }
 
 export interface ReminderSettings {
@@ -255,6 +257,4 @@ export interface ReminderSettings {
   breakfastTime: string; // HH:mm (default 09:30)
   lunchTime: string; // HH:mm (default 15:00)
   nightTime: string; // HH:mm (default 22:00)
-  snoozeMinutes: number; // default 30
-  snoozedUntil?: string; // ISO timestamp
 }

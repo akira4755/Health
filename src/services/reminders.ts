@@ -2,23 +2,23 @@ import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { ReminderSettings } from '../types/gym.ts';
 
-const REMINDERS_STORAGE_KEY = 'gym_reminders_settings_v1';
+const REMINDERS_STORAGE_KEY = 'gym_reminders_settings_v2';
 
 const CHANNEL_ID = 'health_daily_reminders';
-const NIGHT_ACTION_TYPE_ID = 'NIGHT_CLOSING_ACTIONS';
 
 const ID_BREAKFAST = 101;
 const ID_LUNCH = 102;
-const ID_NIGHT = 103;
-const ID_SNOOZE = 104;
 const ID_TEST = 109;
+
+// 24 persistent 10-minute slots from 10:00 PM to 01:50 AM (stops at 2:00 AM reset)
+const NIGHT_NAG_START_ID = 200;
+const NIGHT_NAG_COUNT = 24;
 
 export const DEFAULT_REMINDER_SETTINGS: ReminderSettings = {
   enabled: true,
   breakfastTime: '09:30',
   lunchTime: '15:00',
   nightTime: '22:00',
-  snoozeMinutes: 30,
 };
 
 export function loadReminderSettings(): ReminderSettings {
@@ -71,23 +71,11 @@ export async function ensureNotificationSetup(): Promise<boolean> {
 
     await LocalNotifications.createChannel({
       id: CHANNEL_ID,
-      name: 'Daily Meals & Checklist',
-      description: 'Meal logging prompts and 10 PM closing checklist',
+      name: 'Daily Meals & Habit Tracker',
+      description: 'Meal logging prompts and persistent night habit checklist reminders',
       importance: 4,
       visibility: 1,
       vibration: true,
-    });
-
-    await LocalNotifications.registerActionTypes({
-      types: [
-        {
-          id: NIGHT_ACTION_TYPE_ID,
-          actions: [
-            { id: 'snooze_30', title: 'Snooze 30m' },
-            { id: 'open_checklist', title: 'Open Checklist' },
-          ],
-        },
-      ],
     });
 
     return true;
@@ -97,7 +85,20 @@ export async function ensureNotificationSetup(): Promise<boolean> {
   }
 }
 
-export async function syncDailyReminders(settings: ReminderSettings): Promise<boolean> {
+function getAllNightNagIds(): { id: number }[] {
+  return Array.from({ length: NIGHT_NAG_COUNT }, (_, i) => ({ id: NIGHT_NAG_START_ID + i }));
+}
+
+/**
+ * Schedules:
+ * - Breakfast & Lunch daily repeating meal reminders.
+ * - Night habit checklist repeating every 10 minutes from nightTime (default 22:00) until 01:50 AM,
+ *   unless today is already submitted (in which case it schedules starting tomorrow at nightTime).
+ */
+export async function syncDailyReminders(
+  settings: ReminderSettings,
+  isTodaySubmitted = false
+): Promise<boolean> {
   saveReminderSettings(settings);
   if (!isNativeAndroid()) return false;
 
@@ -106,7 +107,7 @@ export async function syncDailyReminders(settings: ReminderSettings): Promise<bo
 
   try {
     await LocalNotifications.cancel({
-      notifications: [{ id: ID_BREAKFAST }, { id: ID_LUNCH }, { id: ID_NIGHT }],
+      notifications: [{ id: ID_BREAKFAST }, { id: ID_LUNCH }, ...getAllNightNagIds()],
     });
 
     if (!settings.enabled) return true;
@@ -114,6 +115,47 @@ export async function syncDailyReminders(settings: ReminderSettings): Promise<bo
     const bTime = parseHHMM(settings.breakfastTime, 9, 30);
     const lTime = parseHHMM(settings.lunchTime, 15, 0);
     const nTime = parseHHMM(settings.nightTime, 22, 0);
+
+    const now = new Date();
+    // Anchor base start time for the night 10-min nag window
+    const startNight = new Date(now);
+    // If currently between 00:00 and 01:59, tonight's window started yesterday at nTime
+    if (now.getHours() < 2) {
+      startNight.setDate(startNight.getDate() - 1);
+    }
+    startNight.setHours(nTime.hour, nTime.minute, 0, 0);
+
+    // If today is already submitted, shift the entire night nag series to tomorrow
+    if (isTodaySubmitted) {
+      startNight.setDate(startNight.getDate() + 1);
+    }
+
+    // Cutoff is 02:00 AM after startNight
+    const cutoff = new Date(startNight);
+    cutoff.setDate(cutoff.getDate() + 1);
+    cutoff.setHours(2, 0, 0, 0);
+
+    const nightNotifications = [];
+    for (let i = 0; i < NIGHT_NAG_COUNT; i++) {
+      const fireAt = new Date(startNight.getTime() + i * 10 * 60 * 1000);
+      if (fireAt >= cutoff) break;
+      if (fireAt.getTime() <= now.getTime() + 5000) continue;
+
+      nightNotifications.push({
+        id: NIGHT_NAG_START_ID + i,
+        title: i === 0 ? 'Night Closing Checklist' : 'Habit Tracker Still Open',
+        body:
+          i === 0
+            ? 'Finish your daily habits, write 50 words, and tap Submit Day.'
+            : 'Complete your night checklist and tap Submit Day to stop reminders.',
+        channelId: CHANNEL_ID,
+        schedule: {
+          at: fireAt,
+          allowWhileIdle: true,
+        },
+        extra: { route: 'habits' },
+      });
+    }
 
     await LocalNotifications.schedule({
       notifications: [
@@ -141,19 +183,7 @@ export async function syncDailyReminders(settings: ReminderSettings): Promise<bo
           },
           extra: { route: 'coach' },
         },
-        {
-          id: ID_NIGHT,
-          title: 'Night Closing Checklist',
-          body: 'Log dinner, check off daily habits, brush teeth & take night meds.',
-          channelId: CHANNEL_ID,
-          actionTypeId: NIGHT_ACTION_TYPE_ID,
-          schedule: {
-            on: { hour: nTime.hour, minute: nTime.minute },
-            repeats: true,
-            allowWhileIdle: true,
-          },
-          extra: { route: 'habits' },
-        },
+        ...nightNotifications,
       ],
     });
 
@@ -162,39 +192,6 @@ export async function syncDailyReminders(settings: ReminderSettings): Promise<bo
     console.error('Failed to schedule reminders:', err);
     return false;
   }
-}
-
-export async function snoozeNightChecklist(minutes = 30): Promise<string> {
-  const triggerAt = new Date(Date.now() + minutes * 60 * 1000);
-  const iso = triggerAt.toISOString();
-
-  const current = loadReminderSettings();
-  saveReminderSettings({ ...current, snoozedUntil: iso });
-
-  if (isNativeAndroid()) {
-    const ready = await ensureNotificationSetup();
-    if (ready) {
-      await LocalNotifications.cancel({ notifications: [{ id: ID_SNOOZE }] });
-      await LocalNotifications.schedule({
-        notifications: [
-          {
-            id: ID_SNOOZE,
-            title: 'Night Closing Checklist (Snoozed)',
-            body: 'Finish your night checklist: dinner log, brushing, and night meds.',
-            channelId: CHANNEL_ID,
-            actionTypeId: NIGHT_ACTION_TYPE_ID,
-            schedule: {
-              at: triggerAt,
-              allowWhileIdle: true,
-            },
-            extra: { route: 'habits' },
-          },
-        ],
-      });
-    }
-  }
-
-  return iso;
 }
 
 export async function sendTestReminder(): Promise<boolean> {
@@ -206,10 +203,9 @@ export async function sendTestReminder(): Promise<boolean> {
     notifications: [
       {
         id: ID_TEST,
-        title: 'Night Closing Checklist (Test)',
-        body: 'Tap Snooze 30m or Open Checklist to test notification actions.',
+        title: 'Habit Tracker Reminder (Test)',
+        body: 'Tap to open Habits and test Submit Day.',
         channelId: CHANNEL_ID,
-        actionTypeId: NIGHT_ACTION_TYPE_ID,
         schedule: {
           at: new Date(Date.now() + 5000),
           allowWhileIdle: true,
@@ -221,21 +217,12 @@ export async function sendTestReminder(): Promise<boolean> {
   return true;
 }
 
-export function attachNotificationListeners(onNavigate: (tab: 'coach' | 'habits') => void, onSnoozed: (iso: string) => void): () => void {
+export function attachNotificationListeners(onNavigate: (tab: 'coach' | 'habits') => void): () => void {
   if (!isNativeAndroid()) return () => {};
 
-  const handlePromise = LocalNotifications.addListener('localNotificationActionPerformed', async (event) => {
-    const actionId = event.actionId;
+  const handlePromise = LocalNotifications.addListener('localNotificationActionPerformed', (event) => {
     const route = event.notification?.extra?.route as string | undefined;
-
-    if (actionId === 'snooze_30') {
-      const settings = loadReminderSettings();
-      const iso = await snoozeNightChecklist(settings.snoozeMinutes || 30);
-      onSnoozed(iso);
-      return;
-    }
-
-    if (actionId === 'open_checklist' || route === 'habits') {
+    if (route === 'habits') {
       onNavigate('habits');
     } else if (route === 'coach') {
       onNavigate('coach');

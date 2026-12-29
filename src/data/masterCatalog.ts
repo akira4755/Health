@@ -1827,111 +1827,81 @@ export const DEFAULT_SCHEDULES: Record<string, DaySchedule> = {
   mon: {
     id: 'mon',
     name: 'Monday',
-    focus: 'Chest & Back',
+    focus: 'Full Body A · Push & Legs',
     exerciseIds: [
-      'ex_5',   // Pectoral Fly
-      'ex_78',  // Barbell Flat Bench Press
-      'ex_79',  // Barbell Incline Press
-      'ex_80',  // Barbell Decline Press
-      'ex_115', // Push-Ups (18 reps)
-      'ex_48',  // Pull-Up Close Grip (8 reps)
-      'ex_92',  // One-Arm DB Row
-      'ex_21',  // Straight-Arm Pulldown
-      'ex_22',  // Straight-Arm Side Pulldown
-      'ex_59',  // Back Hyperextension
-      'ex_128', // Incline Treadmill Walk (4.8 km/h, 8% Incline)
-      'ex_134', // Dead Hang (Spinal Decompression & Shoulder Traction)
+      'ex_78',  // Barbell Flat Bench Press (Chest)
+      'ex_12',  // Wide-Grip Lat Pulldown (Lats)
+      'ex_65',  // 45° Leg Press (Quads)
+      'ex_95',  // Dumbbell Side Lateral Raise (Shoulders)
+      'ex_34',  // Triceps Pushdown (Bar)
+      'ex_118', // Plank (Core)
+      'ex_128', // Incline Treadmill Walk (Cardio)
+      'ex_134', // Dead Hang
       'ex_136', // Doorway / Rack Pec & Anterior Delt Stretch
-      'ex_138', // Child's Pose / Balasana with Side Lat Reach
     ],
   },
   tue: {
     id: 'tue',
     name: 'Tuesday',
-    focus: 'Shoulders & Triceps',
+    focus: 'Full Body B · Pull & Hinge',
     exerciseIds: [
-      'ex_3',   // Shoulder Press
-      'ex_95',  // Dumbbell Side Lateral Raise
-      'ex_25',  // Cable Side Lateral Raise
-      'ex_96',  // Dumbbell Front Lateral Raise
-      'ex_26',  // Cable Front Lateral Raise
-      'ex_34',  // Triceps Pushdown (Bar)
-      'ex_35',  // Tricep Rope Extension
-      'ex_36',  // Overhead Cable Tricep Extension
-      'ex_98',  // Seated DB Tricep Extension
-      'ex_53',  // Half Dips (30 reps)
-      'ex_129', // Elliptical Cross-Trainer
-      'ex_136', // Doorway / Rack Pec & Anterior Delt Stretch
-      'ex_137', // Thread the Needle (Thoracic Spine & Rear Delt Stretch)
-      'ex_145', // Overhead Tricep & Lat Side-Bend Stretch
+      'ex_94',  // Dumbbell Deadlift / RDL (Hamstrings)
+      'ex_15',  // Seated Cable Row (Close V-Grip) (Back)
+      'ex_3',   // Shoulder Press (Shoulders)
+      'ex_5',   // Pectoral Fly (Chest)
+      'ex_97',  // Dumbbell Hammer Curl (Biceps)
+      'ex_117', // Glute Bridge (Floor) (Glutes/Core)
+      'ex_129', // Elliptical Cross-Trainer (Cardio)
+      'ex_137', // Thread the Needle
+      'ex_138', // Child's Pose with Side Lat Reach
     ],
   },
   wed: {
     id: 'wed',
     name: 'Wednesday',
-    focus: 'Abs, Forearms & Traps',
+    focus: 'Full Body C · Core & Conditioning',
     exerciseIds: [
-      'ex_93',  // Dumbbell Shrugs
-      'ex_117', // Glute Bridge (Floor) (25 reps)
-      'ex_55',  // Hanging Leg Raise (15 reps)
-      'ex_63',  // Incline Bench Sit-Up (25 reps)
-      'ex_118', // Plank
-      'ex_119', // Side Plank
-      'ex_41',  // Cable Trunk Twist
-      'ex_42',  // Cable Side Bend
-      'ex_39',  // Cable Forearm Wrist Curl
-      'ex_40',  // Cable Reverse Forearm Curl
-      'ex_130', // Stationary Cycle
-      'ex_139', // Sphinx / Cobra Pose
+      'ex_79',  // Barbell Incline Press (Chest)
+      'ex_92',  // One-Arm DB Row (Lats)
+      'ex_71',  // Seated Leg Extension (Quads)
+      'ex_72',  // Seated Leg Curl (Hamstrings)
+      'ex_6',   // Rear Delt Fly (Rear Delts)
+      'ex_55',  // Hanging Leg Raise (Abs)
+      'ex_130', // Stationary Cycle (Cardio)
       'ex_140', // Cat-Cow Spinal Flow
-      'ex_142', // 90/90 Hip Internal & External Rotation Switches
-      'ex_144', // Kneeling Wrist & Forearm Flexor/Extensor Stretch
+      'ex_142', // 90/90 Hip Rotation Switches
     ],
   },
   thu: {
     id: 'thu',
     name: 'Thursday',
-    focus: 'Back & Biceps',
+    focus: 'Full Body D · Upper & Posterior',
     exerciseIds: [
-      'ex_6',   // Rear Delt Fly
-      'ex_12',  // Wide-Grip Lat Pulldown
-      'ex_13',  // Close-Grip Lat Pulldown
-      'ex_15',  // Seated Cable Row (Close V-Grip)
-      'ex_94',  // Dumbbell Deadlift / RDL
-      'ex_88',  // Barbell Bicep Curl
-      'ex_97',  // Dumbbell Hammer Curl
-      'ex_29',  // Rope Bicep Curl
-      'ex_30',  // Straight-Bar Cable Bicep Curl
-      'ex_31',  // Dual-Arm High Cable Curl
-      'ex_128', // Incline Treadmill Walk
-      'ex_134', // Dead Hang (Spinal Decompression & Shoulder Traction)
-      'ex_137', // Thread the Needle (Thoracic Spine & Rear Delt Stretch)
-      'ex_138', // Child's Pose / Balasana with Side Lat Reach
-      'ex_144', // Kneeling Wrist & Forearm Flexor/Extensor Stretch
+      'ex_81',  // Barbell Back Squat (Legs)
+      'ex_13',  // Close-Grip Lat Pulldown (Back)
+      'ex_18',  // Cable Chest Fly (Mid) (Chest)
+      'ex_25',  // Cable Side Lateral Raise (Shoulders)
+      'ex_88',  // Barbell Bicep Curl (Biceps)
+      'ex_35',  // Tricep Rope Extension (Triceps)
+      'ex_128', // Incline Treadmill Walk (Cardio)
+      'ex_132', // Couch Stretch
+      'ex_145', // Overhead Tricep & Lat Side-Bend Stretch
     ],
   },
   fri: {
     id: 'fri',
     name: 'Friday',
-    focus: 'Legs & Chest Touch-up',
+    focus: 'Full Body E · Strength & Mobility',
     exerciseIds: [
-      'ex_65',  // 45° Leg Press
-      'ex_81',  // Barbell Back Squat
-      'ex_71',  // Seated Leg Extension
-      'ex_72',  // Seated Leg Curl
-      'ex_75',  // Inner Thigh Adduction
-      'ex_76',  // Outer Thigh Abduction
-      'ex_66',  // Calf Raise on Leg Press
-      'ex_18',  // Cable Chest Fly (Mid)
-      'ex_120', // Crunches (30 reps)
-      'ex_121', // Sit-Ups (25 reps)
-      'ex_129', // Elliptical Cross-Trainer
-      'ex_132', // Couch Stretch (Hip Flexor & Quad Opener)
-      'ex_133', // Pigeon Pose / Eka Pada Rajakapotasana
+      'ex_115', // Push-Ups (Chest)
+      'ex_48',  // Pull-Up Close Grip (Back)
+      'ex_65',  // 45° Leg Press (Quads)
+      'ex_66',  // Calf Raise on Leg Press (Calves)
+      'ex_93',  // Dumbbell Shrugs (Traps)
+      'ex_119', // Side Plank (Core)
+      'ex_129', // Elliptical Cross-Trainer (Cardio)
+      'ex_133', // Pigeon Pose
       'ex_135', // Deep Malasana Squat Hold
-      'ex_141', // Downward Dog / Adho Mukha Svanasana
-      'ex_142', // 90/90 Hip Internal & External Rotation Switches
-      'ex_143', // Butterfly Groin Stretch
     ],
   },
   wfh: {
@@ -1976,13 +1946,21 @@ export const MUSCLE_GROUPS_LIST: { id: PrimaryMuscle; label: string }[] = [
   { id: 'Hips', label: 'Hips' },
 ];
 
-export const getIsoDateKey = (): string => {
-  const d = new Date();
-  return d.toISOString().split('T')[0];
+/**
+ * Logical date key with 2:00 AM daily reset (local time).
+ * Between 00:00 and 01:59, it still belongs to the previous day.
+ */
+export const getIsoDateKey = (now = new Date(), resetHour = 2): string => {
+  const shifted = new Date(now.getTime() - resetHour * 60 * 60 * 1000);
+  const y = shifted.getFullYear();
+  const m = String(shifted.getMonth() + 1).padStart(2, '0');
+  const day = String(shifted.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 };
 
-export const getDayIdFromDate = (d = new Date()): string => {
-  const day = d.getDay();
+export const getDayIdFromDate = (now = new Date(), resetHour = 2): string => {
+  const shifted = new Date(now.getTime() - resetHour * 60 * 60 * 1000);
+  const day = shifted.getDay();
   switch (day) {
     case 1:
       return 'mon';
