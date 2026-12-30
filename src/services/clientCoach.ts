@@ -87,7 +87,10 @@ function sanitizeMicros(raw: Record<string, unknown> | undefined): MicroTotals {
 function formatFriendlyError(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err || 'Request failed');
   if (raw.includes('429') || raw.includes('RESOURCE_EXHAUSTED')) {
-    return 'Gemini free-tier rate limit hit. Wait 30–60 seconds and try again, or check your key quota at aistudio.google.com/rate-limit.';
+    return 'Gemini free-tier rate limit hit. Wait 30–60 seconds and try again.';
+  }
+  if (raw.includes('503') || raw.includes('UNAVAILABLE')) {
+    return 'Gemini is temporarily busy. Please tap send again in a few seconds.';
   }
   if (raw.includes('API_KEY_INVALID') || raw.includes('401') || raw.includes('403')) {
     return 'Invalid Gemini API key. Check your key in Menu (⋮) → AI & Alerts.';
@@ -147,7 +150,13 @@ export async function processCoachTurnClient(
 
   const systemInstruction = `You are a concise, utilitarian health, nutrition, and fitness coach using IFCT (Indian Food Composition Tables) and USDA nutrition knowledge.
 Classify the user's input into one of three intents:
-1. "meal_log": User described food/drink they ate or shared a meal photo. Calculate accurate macros and micronutrients for every item (respecting any explicit nutrition labels the user mentions, e.g., "50% protein soya puffs"), populate meal_name, items, macros, micros, and 2-3 short practical micro_highlights (under 10 words each, prioritizing the user's lab flags like LDL/ApoB/saturated fat/fiber/omega-3/Vit D). Do not ask clarifying questions.
+1. "meal_log": User described food/drink they ate or shared a meal photo. You MUST calculate realistic, non-zero calories, protein, carbs, fat, saturated_fat, fiber, sugar, and micronutrients for EVERY item (respecting any explicit nutrition labels the user mentions, e.g., "50% protein soya puffs" = 25g protein per 50g). Populate:
+   - meal_name (short 2-5 word title)
+   - items (every food item with portion and its own calories_kcal, protein_g, carbs_g, fat_g)
+   - macros (the EXACT total sum across all items — NEVER leave calories_kcal/protein_g/carbs_g/fat_g as 0 for real food or milk!)
+   - micros (realistic totals for sodium_mg, potassium_mg, calcium_mg, iron_mg, magnesium_mg, zinc_mg, vitamin_d_iu, vitamin_b12_mcg, vitamin_c_mg, folate_mcg, omega3_g)
+   - micro_highlights (2-3 short practical callouts under 10 words each, prioritizing the user's lab flags: LDL 184, ApoB 137, TG 257, saturated fat, fiber, omega-3, Vit D).
+   Do not ask clarifying questions.
 2. "note_or_symptom": User is logging sleep, mood, soreness, cravings, meds, or daily reflection. Populate note_summary (1 sentence), optional profile_observation, and a crisp 2-3 sentence reply.
 3. "coach_question": User is asking a question or requesting advice. Populate reply (2-5 direct sentences or crisp bullets, zero fluff/emojis). Treat calorie numbers as loose directional guides; the user's true goal is lean strength, flexibility, and long-term health.
 
@@ -196,9 +205,10 @@ ${payload.todayWorkoutSummary ? `Today's Workout: ${payload.todayWorkoutSummary}
                   carbs_g: { type: Type.NUMBER },
                   fat_g: { type: Type.NUMBER },
                 },
+                required: ['calories_kcal', 'protein_g', 'carbs_g', 'fat_g'],
               },
             },
-            required: ['name', 'portion'],
+            required: ['name', 'portion', 'macros'],
           },
         },
         macros: {
@@ -212,6 +222,7 @@ ${payload.todayWorkoutSummary ? `Today's Workout: ${payload.todayWorkoutSummary}
             fiber_g: { type: Type.NUMBER },
             sugar_g: { type: Type.NUMBER },
           },
+          required: ['calories_kcal', 'protein_g', 'carbs_g', 'fat_g', 'saturated_fat_g', 'fiber_g', 'sugar_g'],
         },
         micros: {
           type: Type.OBJECT,
@@ -256,8 +267,16 @@ ${payload.todayWorkoutSummary ? `Today's Workout: ${payload.todayWorkoutSummary}
     } catch (err) {
       lastErr = err;
       const msg = err instanceof Error ? err.message : String(err);
-      // Try next fallback model on 404 or 429
-      if (msg.includes('404') || msg.includes('NOT_FOUND') || msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED')) {
+      // Try next fallback model on 404, 429, 500, or 503 UNAVAILABLE
+      if (
+        msg.includes('404') ||
+        msg.includes('NOT_FOUND') ||
+        msg.includes('429') ||
+        msg.includes('RESOURCE_EXHAUSTED') ||
+        msg.includes('503') ||
+        msg.includes('UNAVAILABLE') ||
+        msg.includes('500')
+      ) {
         continue;
       }
       throw new Error(formatFriendlyError(err));
@@ -289,12 +308,34 @@ ${payload.todayWorkoutSummary ? `Today's Workout: ${payload.todayWorkoutSummary}
       };
     });
 
+    const macros = sanitizeMacros(parsed.macros as Record<string, unknown> | undefined);
+
+    // Defensive fallback: if top-level macros came back 0, sum from items
+    if (macros.calories_kcal === 0 && normalizedItems.length > 0) {
+      let kcal = 0;
+      let p = 0;
+      let c = 0;
+      let f = 0;
+      for (const item of normalizedItems) {
+        kcal += item.macros?.calories_kcal || 0;
+        p += item.macros?.protein_g || 0;
+        c += item.macros?.carbs_g || 0;
+        f += item.macros?.fat_g || 0;
+      }
+      if (kcal > 0 || p > 0 || c > 0 || f > 0) {
+        macros.calories_kcal = roundInt(kcal);
+        macros.protein_g = round1(p);
+        macros.carbs_g = round1(c);
+        macros.fat_g = round1(f);
+      }
+    }
+
     const meal: LoggedMeal = {
       id: `meal_${Date.now()}`,
       timestamp: new Date().toISOString(),
       name: String(parsed.meal_name || 'Logged Meal'),
       items: normalizedItems,
-      macros: sanitizeMacros(parsed.macros as Record<string, unknown> | undefined),
+      macros,
       micros: sanitizeMicros(parsed.micros as Record<string, unknown> | undefined),
       micro_highlights: Array.isArray(parsed.micro_highlights)
         ? parsed.micro_highlights.map(String).slice(0, 3)
