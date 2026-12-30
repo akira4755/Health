@@ -9,6 +9,7 @@ import {
   Check,
   AlertCircle,
   Trash2,
+  RotateCcw,
 } from 'lucide-react';
 import {
   CoachChatMessage,
@@ -30,6 +31,7 @@ interface CoachViewProps {
     imageMimeType?: string;
   }) => Promise<void>;
   onDeleteMeal?: (mealId: string) => void;
+  onUndoTurn?: (userMessageId: string) => string | undefined;
 }
 
 interface MicroDisplayDef {
@@ -161,6 +163,7 @@ export const CoachView: React.FC<CoachViewProps> = ({
   processingLabel,
   onSubmitTurn,
   onDeleteMeal,
+  onUndoTurn,
 }) => {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [inputText, setInputText] = useState('');
@@ -173,6 +176,14 @@ export const CoachView: React.FC<CoachViewProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const threadEndRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+      textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 120)}px`;
+    }
+  }, [inputText]);
 
   useEffect(() => {
     threadEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -437,7 +448,24 @@ export const CoachView: React.FC<CoachViewProps> = ({
         {messages.map((msg) => {
           if (msg.role === 'user') {
             return (
-              <div key={msg.id} className="flex justify-end">
+              <div key={msg.id} className="flex justify-end items-end gap-1.5">
+                {onUndoTurn && !isProcessing && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const restored = onUndoTurn(msg.id);
+                      if (restored !== undefined) {
+                        setInputText(restored);
+                        textareaRef.current?.focus();
+                      }
+                    }}
+                    className="p-1.5 rounded-md text-[#64748b] hover:text-white hover:bg-[#1c202a] transition flex-shrink-0"
+                    title="Undo this message"
+                    aria-label="Undo this message"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                )}
                 <div className="max-w-[85%] bg-[#222734] border border-[#2f3545] rounded-lg px-3 py-2 text-xs text-[#f1f5f9]">
                   {msg.hadPhoto && (
                     <span className="inline-flex items-center gap-1 text-[10px] font-mono text-[#10b981] bg-[#14171f] border border-[#262a36] px-1.5 py-0.5 rounded mb-1 mr-1.5">
@@ -515,6 +543,13 @@ export const CoachView: React.FC<CoachViewProps> = ({
                   <span>Sugar {meal.macros.sugar_g}g</span>
                   <span>Na {Math.round(meal.micros.sodium_mg)}mg</span>
                 </div>
+
+                {/* Encouraging Coach Comment */}
+                {msg.text && (
+                  <div className="px-3 py-2.5 border-t border-[#262a36] bg-[#10b981]/8 text-xs text-[#e2e8f0] leading-relaxed">
+                    {msg.text}
+                  </div>
+                )}
 
                 {/* Micro Highlights (2-3 notable callouts) */}
                 {meal.micro_highlights && meal.micro_highlights.length > 0 && (
@@ -646,14 +681,15 @@ export const CoachView: React.FC<CoachViewProps> = ({
             <Camera className="w-4 h-4" />
           </button>
 
-          {/* Text Input */}
-          <input
-            type="text"
+          {/* Multi-line Textarea (Enter inserts newline; tap Send button to submit) */}
+          <textarea
+            ref={textareaRef}
+            rows={1}
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
             placeholder="Log meal, mood, soreness, or ask..."
             disabled={isProcessing}
-            className="flex-1 min-w-0 h-11 px-3.5 rounded-lg bg-[#14171f] border border-[#262a36] focus:border-[#10b981] focus:outline-none text-sm text-white placeholder-[#64748b] select-text disabled:opacity-50"
+            className="flex-1 min-w-0 min-h-[44px] max-h-[120px] py-2.5 px-3.5 rounded-lg bg-[#14171f] border border-[#262a36] focus:border-[#10b981] focus:outline-none text-sm text-white placeholder-[#64748b] select-text resize-none leading-snug disabled:opacity-50"
           />
 
           {/* Send Button */}

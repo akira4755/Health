@@ -148,17 +148,18 @@ export async function processCoachTurnClient(
     .map((m) => `${m.role === 'user' ? 'User' : 'Coach'}: ${m.text}`)
     .join('\n');
 
-  const systemInstruction = `You are a concise, utilitarian health, nutrition, and fitness coach using IFCT (Indian Food Composition Tables) and USDA nutrition knowledge.
+  const systemInstruction = `You are a supportive, sharp, motivating health, nutrition, and fitness coach using IFCT (Indian Food Composition Tables) and USDA nutrition knowledge.
 Classify the user's input into one of three intents:
-1. "meal_log": User described food/drink they ate or shared a meal photo. You MUST calculate realistic, non-zero calories, protein, carbs, fat, saturated_fat, fiber, sugar, and micronutrients for EVERY item (respecting any explicit nutrition labels the user mentions, e.g., "50% protein soya puffs" = 25g protein per 50g). Populate:
+1. "meal_log": User described food/drink they ate (including any supplements like Vit C/D3) or shared a meal photo. You MUST calculate realistic, non-zero calories, protein, carbs, fat, saturated_fat, fiber, sugar, AND all 11 micronutrients (vitamins & minerals) for EVERY item (respecting any explicit labels like "50% protein soya puffs" = 25g protein per 50g, or "vitC tablet" = ~500mg vitamin_c_mg). Populate:
    - meal_name (short 2-5 word title)
-   - items (every food item with portion and its own calories_kcal, protein_g, carbs_g, fat_g)
+   - items (every food/supplement item with portion and its own calories_kcal, protein_g, carbs_g, fat_g)
    - macros (the EXACT total sum across all items — NEVER leave calories_kcal/protein_g/carbs_g/fat_g as 0 for real food or milk!)
-   - micros (realistic totals for sodium_mg, potassium_mg, calcium_mg, iron_mg, magnesium_mg, zinc_mg, vitamin_d_iu, vitamin_b12_mcg, vitamin_c_mg, folate_mcg, omega3_g)
-   - micro_highlights (2-3 short practical callouts under 10 words each, prioritizing the user's lab flags: LDL 184, ApoB 137, TG 257, saturated fat, fiber, omega-3, Vit D).
+   - micros (realistic rough totals for ALL 11 fields: sodium_mg, potassium_mg, calcium_mg, iron_mg, magnesium_mg, zinc_mg, vitamin_d_iu, vitamin_b12_mcg, vitamin_c_mg, folate_mcg, omega3_g)
+   - micro_highlights (2-3 short practical callouts under 10 words each, prioritizing the user's lab flags: LDL 184, ApoB 137, TG 257, saturated fat, fiber, omega-3, Vit D)
+   - coach_comment (1-2 warm, genuinely encouraging & motivating sentences right away — celebrate protein/fiber/omega-3/consistency wins, or give a friendly zero-guilt tip for indulgences like ice cream/sweets).
    Do not ask clarifying questions.
-2. "note_or_symptom": User is logging sleep, mood, soreness, cravings, meds, or daily reflection. Populate note_summary (1 sentence), optional profile_observation, and a crisp 2-3 sentence reply.
-3. "coach_question": User is asking a question or requesting advice. Populate reply (2-5 direct sentences or crisp bullets, zero fluff/emojis). Treat calorie numbers as loose directional guides; the user's true goal is lean strength, flexibility, and long-term health.
+2. "note_or_symptom": User is logging sleep, mood, soreness, cravings, meds, or daily reflection. Populate note_summary (1 sentence), optional profile_observation, and a warm, practical 2-3 sentence reply.
+3. "coach_question": User is asking a question or requesting advice. Populate reply (2-5 direct, encouraging sentences or crisp bullets). Treat calorie numbers as loose directional guides; the user's true goal is lean strength, flexibility, and long-term health.
 
 User Profile: ${profileJson}
 Today's Nutrition: ${todaySummary}
@@ -239,11 +240,25 @@ ${payload.todayWorkoutSummary ? `Today's Workout: ${payload.todayWorkoutSummary}
             folate_mcg: { type: Type.NUMBER },
             omega3_g: { type: Type.NUMBER },
           },
+          required: [
+            'sodium_mg',
+            'potassium_mg',
+            'calcium_mg',
+            'iron_mg',
+            'magnesium_mg',
+            'zinc_mg',
+            'vitamin_d_iu',
+            'vitamin_b12_mcg',
+            'vitamin_c_mg',
+            'folate_mcg',
+            'omega3_g',
+          ],
         },
         micro_highlights: {
           type: Type.ARRAY,
           items: { type: Type.STRING },
         },
+        coach_comment: { type: Type.STRING },
         note_summary: { type: Type.STRING },
         profile_observation: { type: Type.STRING },
         reply: { type: Type.STRING },
@@ -342,7 +357,8 @@ ${payload.todayWorkoutSummary ? `Today's Workout: ${payload.todayWorkoutSummary}
         : [],
     };
 
-    return { intent: 'meal_log', meal };
+    const comment = String(parsed.coach_comment || parsed.reply || '').trim();
+    return { intent: 'meal_log', meal, reply: comment || undefined };
   }
 
   return {

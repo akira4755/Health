@@ -64,6 +64,19 @@ jobs:
       - name: Sync Capacitor Android project
         run: npx cap sync android
 
+      - name: Bump Android versionCode for clean in-place updates
+        run: |
+          python3 - <<'EOF'
+          from pathlib import Path
+          import re, os
+          gradle_path = Path("android/app/build.gradle")
+          txt = gradle_path.read_text(encoding="utf-8")
+          run_num = os.environ.get("GITHUB_RUN_NUMBER", "2")
+          txt = re.sub(r'versionCode\s+\d+', f'versionCode {run_num}', txt, count=1)
+          txt = re.sub(r'versionName\s+"[^"]+"', f'versionName "1.0.{run_num}"', txt, count=1)
+          gradle_path.write_text(txt, encoding="utf-8")
+          EOF
+
       - name: Restore persistent Android signing keystore
         env:
           ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}

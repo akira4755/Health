@@ -458,12 +458,13 @@ export default function App() {
         const driveEnabled = isDriveConfigured(driveConfigRef.current, srv);
 
         setCoachMessages((prev) => [
-          ...prev.slice(-24),
+          ...prev.slice(-39),
           {
             id: msgId,
             role: 'assistant',
             timestamp: new Date().toISOString(),
             intent: 'meal_log',
+            text: data.reply,
             meal: loggedMeal,
             driveSynced: driveEnabled ? undefined : 'local',
           },
@@ -585,6 +586,34 @@ export default function App() {
       };
     });
     showToast('Meal removed.');
+  };
+
+  const handleUndoCoachTurn = (userMessageId: string): string | undefined => {
+    const idx = coachMessages.findIndex((m) => m.id === userMessageId);
+    if (idx === -1) return undefined;
+
+    const userMsg = coachMessages[idx];
+    const nextMsg = coachMessages[idx + 1];
+    const removeAssistant = Boolean(nextMsg && nextMsg.role === 'assistant');
+
+    // If the assistant reply logged a meal, remove it from today's totals too
+    if (removeAssistant && nextMsg.meal?.id) {
+      const mealIdToRemove = nextMsg.meal.id;
+      setTodayNutrition((prev) => {
+        const nextMeals = prev.meals.filter((m) => m.id !== mealIdToRemove);
+        return {
+          ...prev,
+          meals: nextMeals,
+          totals: computeDailyTotals(nextMeals),
+        };
+      });
+    }
+
+    setCoachMessages((prev) =>
+      prev.filter((m, i) => i !== idx && !(removeAssistant && i === idx + 1))
+    );
+    showToast('Chat undone.');
+    return userMsg.text || '';
   };
 
   const handleToggleHabit = (id: string) => {
@@ -988,6 +1017,7 @@ export default function App() {
             processingLabel={coachProcessingLabel}
             onSubmitTurn={handleCoachSubmitTurn}
             onDeleteMeal={handleDeleteMeal}
+            onUndoTurn={handleUndoCoachTurn}
           />
         )}
 
